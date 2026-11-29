@@ -933,7 +933,7 @@ resource "kubernetes_namespace_v1" "this" {
 # A provider may need a fixed authentication identity even when the secrets
 # operator Deployment uses a separately named service account.
 resource "kubernetes_service_account_v1" "secret_store" {
-  count = try(local.provider_secrets.secret_store_service_account.create, false) ? 1 : 0
+  count = try(local.provider_context.secrets.secret_store_service_account.create, false) ? 1 : 0
 
   metadata {
     name        = local.provider_secrets.secret_store_service_account.name
