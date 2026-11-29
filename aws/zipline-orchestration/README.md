@@ -10,9 +10,8 @@ and the AWS load balancer integrations for ingress-nginx. The shared
 `modules/zipline-orchestration` module owns the common Helm values and chart
 installation behavior.
 
-DNS records are intentionally not managed here. After apply, use the
-`ingress_load_balancer_target` output in the DNS automation for the target
-environment.
+Set up the hostname in your DNS provider after apply. See [Configure ingress
+DNS](#configure-ingress-dns) for the record type and target.
 
 ## Configuration Files
 
@@ -147,6 +146,40 @@ Secrets.
 ACM-specific load balancer TLS termination is not the default shared path. If an
 environment needs it, layer the required ingress-nginx service annotations
 through Helm values.
+
+#### Configure ingress DNS
+
+1. Set `orchestration.ingress.domain` to the hostname clients will use, such as
+   `zipline.example.com`. After applying, read the Network Load Balancer
+   hostname from the same OpenTofu state:
+
+   ```shell
+   tofu output -raw ingress_load_balancer_target
+   ```
+
+   If the output is empty, connect kubectl to the EKS cluster using the command
+   printed by `tofu output -raw kubeconfig_command`. Wait for the ingress-nginx
+   controller Service to show an external hostname in
+   `kubectl get services -n zipline-system`, then run
+   `tofu apply -refresh-only` and read the output again.
+
+2. In the authoritative DNS zone for your hostname, create a record pointing to
+   that load balancer:
+   - In Route 53, create an **A alias**, select **Alias to Network Load
+     Balancer**, and choose the NLB matching the output in the deployment
+     region. An alias also works at the zone apex.
+   - For a subdomain at another DNS provider, create a **CNAME** from
+     `zipline.example.com` to the hostname in the output. If the provider asks
+     for a relative name in the `example.com` zone, enter `zipline`. At the
+     zone apex, use the provider's load-balancer alias or CNAME flattening
+     feature if supported.
+
+   Use the NLB hostname as the target so DNS follows changes to its addresses.
+   [AWS Network Load Balancer DNS guidance](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/network-load-balancers.html)
+
+3. Run `dig +short zipline.example.com A` and confirm it resolves to the NLB's
+   addresses. Once the certificate is ready, run
+   `curl --fail --show-error https://zipline.example.com/` to verify HTTPS.
 
 ### Authentication
 

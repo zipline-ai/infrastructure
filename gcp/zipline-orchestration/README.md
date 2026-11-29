@@ -200,6 +200,30 @@ ingress = {
 | `orchestration.ingress.cluster_issuer_secret_name` | `""` | Customize the ACME account Secret name. |
 | `orchestration.ingress.cluster_issuer_ingress_class` | ingress class name | Override the HTTP-01 solver ingress class. |
 
+#### Configure ingress DNS
+
+1. Set `orchestration.ingress.domain` to the hostname clients will use, such as
+   `zipline.example.com`. After applying, follow [Deploy](#deploy) to confirm
+   the ingress-nginx controller Service has an external IP and refresh the
+   stored outputs. Then run:
+
+   ```shell
+   tofu output -raw ingress_load_balancer_target
+   ```
+
+   Wait for a nonempty value that matches the Service's published IP.
+   `ingress_dns_instructions` may show the reserved IP while the Service is
+   still provisioning. Create the DNS record once the Service confirms the IP.
+
+2. In the authoritative DNS zone, create an **A** record for
+   `zipline.example.com` using that IP. If the provider asks for a relative
+   name in the `example.com` zone, enter `zipline`.
+   [Cloud DNS record setup](https://docs.cloud.google.com/dns/docs/set-up-dns-records-domain-name)
+
+3. Run `dig +short zipline.example.com A` and confirm it returns the published
+   IP. Once the certificate is ready, run
+   `curl --fail --show-error https://zipline.example.com/` to verify HTTPS.
+
 ### Authentication and Secret Manager
 
 Authentication defaults to disabled. To enable it, set
@@ -595,7 +619,8 @@ kubectl get pods -n zipline-system
 kubectl get ingress -n zipline-system
 ```
 
-Verify DNS, TLS issuance, and application readiness before submitting jobs.
+Follow [Configure ingress DNS](#configure-ingress-dns) to create and verify
+the DNS record. Verify TLS issuance and application readiness before submitting jobs.
 
 
 ## Outputs
