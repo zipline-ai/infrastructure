@@ -52,6 +52,13 @@ Run with a backend configured for the target environment:
 tofu init -reconfigure -backend-config=backend.hcl
 ```
 
+If you use the OpenTofu 1.11 series, use 1.11.4 or later. Earlier 1.11
+releases can fail when a fresh apply creates EKS and the Kubernetes provider
+learns the cluster endpoint during apply. One symptom is an inconsistent
+final plan for `kubernetes_storage_class_v1.gp3`. If an apply already failed,
+upgrade OpenTofu and generate a fresh plan against the same state before
+applying again. [OpenTofu 1.11.4 release notes](https://github.com/opentofu/opentofu/releases/tag/v1.11.4)
+
 For the public demo, use the same wrapper with a separate git-ignored config:
 
 ```shell
