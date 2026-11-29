@@ -10,9 +10,8 @@ access, Azure Monitor managed Prometheus, and Azure load balancer integrations
 for ingress-nginx. The shared `modules/zipline-orchestration` module owns the
 common Helm values and chart installation behavior.
 
-DNS records are intentionally not managed here. After apply, use the
-`ingress_load_balancer_target` output in the DNS automation for the target
-environment.
+Set up the hostname in your DNS provider after apply. See [Configure ingress
+DNS](#configure-ingress-dns) for the record type and target.
 
 ## Configuration Files
 
@@ -131,6 +130,32 @@ ingress-nginx through Kubernetes TLS Secrets.
 
 Azure Application Gateway or Front Door can be layered in front of ingress-nginx
 without changing the shared chart boundary.
+
+#### Configure ingress DNS
+
+1. Set `orchestration.ingress.domain` to the hostname clients will use, such as
+   `zipline.example.com`. After applying, read the AKS load balancer target:
+
+   ```shell
+   tofu output -raw ingress_load_balancer_target
+   ```
+
+   If the output is empty, connect kubectl to the AKS cluster and wait for the
+   ingress-nginx controller Service to show its external address in
+   `kubectl get services -n zipline-system`. Run
+   `tofu apply -refresh-only` and read the output again.
+
+2. In the authoritative DNS zone for your hostname, create an **A** record for
+   `zipline.example.com` using the IPv4 address from the output. If the provider
+   asks for a relative name in the `example.com` zone, enter `zipline`. If the
+   deployment returns a hostname instead, use a **CNAME** for a subdomain.
+   For a stable IP across load balancer replacements, configure a pre-created
+   public IP using `azure.ingress_load_balancer_ip`.
+   [Azure DNS record setup](https://learn.microsoft.com/en-us/azure/dns/dns-getstarted-portal)
+
+3. Run `dig +short zipline.example.com A` and confirm it resolves to the
+   expected IP. Once the certificate is ready, run
+   `curl --fail --show-error https://zipline.example.com/` to verify HTTPS.
 
 #### Use a client-managed TLS certificate
 
