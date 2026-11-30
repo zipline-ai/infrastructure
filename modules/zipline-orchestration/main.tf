@@ -109,7 +109,17 @@ locals {
   install = merge(local.install_defaults, try(local.orchestration.install, {}))
 
   data_explorer_enabled = try(local.orchestration.data_explorer.enabled, false)
-  starrocks_input       = try(local.orchestration.values.starrocks, {})
+  # StarRocks runs as non-root when its namespace requires it. Existing volumes are owned by root, so
+  # this is not the default.
+  starrocks_restricted = try(
+    local.orchestration.data_explorer.restricted_pod_security,
+    lookup(local.install.namespace_labels, "pod-security.kubernetes.io/enforce", "") == "restricted",
+  )
+  starrocks_pod_security = {
+    for key, value in { runAsNonRoot = true, capabilities = { drop = ["ALL"] } } : key => value
+    if local.starrocks_restricted
+  }
+  starrocks_input = try(local.orchestration.values.starrocks, {})
   starrocks_defaults = {
     chartVersion = "1.11.7"
     clusterName  = "starrocks"
@@ -1055,7 +1065,7 @@ resource "helm_release" "starrocks" {
           podLabels      = local.starrocks.podLabels
         }
       }
-      starrocksFESpec = {
+      starrocksFESpec = merge(local.starrocks_pod_security, {
         replicas   = 3
         image      = local.starrocks.feImage
         resources  = local.starrocks.feResources
@@ -1068,8 +1078,8 @@ resource "helm_release" "starrocks" {
           logStorageClassName = local.starrocks.persistence.storageClass
           logStorageSize      = local.starrocks.persistence.feLogSize
         }
-      }
-      starrocksCnSpec = {
+      })
+      starrocksCnSpec = merge(local.starrocks_pod_security, {
         image             = local.starrocks.cnImage
         resources         = local.starrocks.cnResources
         affinity          = local.starrocks_cn_affinity
@@ -1081,7 +1091,7 @@ resource "helm_release" "starrocks" {
           logStorageClassName = local.starrocks.persistence.storageClass
           logStorageSize      = local.starrocks.persistence.cnLogSize
         }
-      }
+      })
     }
   })]
 
@@ -1111,7 +1121,10 @@ resource "helm_release" "this" {
     try(local.orchestration.extra_values_yaml, []),
     # Keep the UI and catalog job consistent with the Terraform-managed release,
     # including when callers supply additional Helm values.
-    [yamlencode({ dataExplorer = { enabled = local.data_explorer_enabled } })],
+    [yamlencode({
+      dataExplorer = { enabled = local.data_explorer_enabled }
+      starrocks    = { restrictedPodSecurity = local.starrocks_restricted }
+    })],
     local.ingress.external_controller ? [yamlencode({
       "ingress-nginx-ui" = { enabled = false }
       ingress = {

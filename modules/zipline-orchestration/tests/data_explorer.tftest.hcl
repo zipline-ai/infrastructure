@@ -77,3 +77,58 @@ run "reject_non_boolean" {
   }
   expect_failures = [var.orchestration]
 }
+
+run "unrestricted_starrocks_is_unchanged" {
+  command = plan
+  variables {
+    orchestration = merge(var.orchestration, {
+      data_explorer = { enabled = true }
+      values        = { starrocks = { feConfig = { run_mode = "shared_data" } } }
+    })
+  }
+  assert {
+    condition     = !can(yamldecode(helm_release.starrocks[0].values[0]).starrocks.starrocksFESpec.runAsNonRoot)
+    error_message = "StarRocks must not change user unless its namespace requires it."
+  }
+  assert {
+    condition     = yamldecode(reverse(helm_release.this.values)[0]).starrocks.restrictedPodSecurity == false
+    error_message = "The seccomp policy must be off by default."
+  }
+}
+
+run "restricted_namespace_restricts_starrocks" {
+  command = plan
+  variables {
+    orchestration = merge(var.orchestration, {
+      data_explorer = { enabled = true }
+      install       = { namespace_labels = { "pod-security.kubernetes.io/enforce" = "restricted" } }
+      values        = { starrocks = { feConfig = { run_mode = "shared_data" } } }
+    })
+  }
+  assert {
+    condition = alltrue([
+      for spec in ["starrocksFESpec", "starrocksCnSpec"] :
+      yamldecode(helm_release.starrocks[0].values[0]).starrocks[spec].runAsNonRoot == true &&
+      yamldecode(helm_release.starrocks[0].values[0]).starrocks[spec].capabilities.drop == ["ALL"]
+    ])
+    error_message = "FE and CN must run as non-root without capabilities in a Restricted namespace."
+  }
+  assert {
+    condition     = yamldecode(reverse(helm_release.this.values)[0]).starrocks.restrictedPodSecurity == true
+    error_message = "The seccomp policy must be installed in a Restricted namespace."
+  }
+}
+
+run "restriction_can_be_set_without_the_label" {
+  command = plan
+  variables {
+    orchestration = merge(var.orchestration, {
+      data_explorer = { enabled = true, restricted_pod_security = true }
+      values        = { starrocks = { feConfig = { run_mode = "shared_data" } } }
+    })
+  }
+  assert {
+    condition     = yamldecode(helm_release.starrocks[0].values[0]).starrocks.starrocksFESpec.runAsNonRoot == true
+    error_message = "The explicit setting must work when the client labels the namespace."
+  }
+}
