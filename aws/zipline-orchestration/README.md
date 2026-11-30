@@ -10,9 +10,8 @@ and the AWS load balancer integrations for ingress-nginx. The shared
 `modules/zipline-orchestration` module owns the common Helm values and chart
 installation behavior.
 
-DNS records are intentionally not managed here. After apply, use the
-`ingress_load_balancer_target` output in the DNS automation for the target
-environment.
+Set up the hostname in your DNS provider after apply. See [Configure ingress
+DNS](#configure-ingress-dns) for the record type and target.
 
 ## Configuration Files
 
@@ -51,6 +50,13 @@ Run with a backend configured for the target environment:
 ../../pull_crucible_config.sh aws
 tofu init -reconfigure -backend-config=backend.hcl
 ```
+
+If you use the OpenTofu 1.11 series, use 1.11.4 or later. Earlier 1.11
+releases can fail when a fresh apply creates EKS and the Kubernetes provider
+learns the cluster endpoint during apply. One symptom is an inconsistent
+final plan for `kubernetes_storage_class_v1.gp3`. If an apply already failed,
+upgrade OpenTofu and generate a fresh plan against the same state before
+applying again. [OpenTofu 1.11.4 release notes](https://github.com/opentofu/opentofu/releases/tag/v1.11.4)
 
 For the public demo, use the same wrapper with a separate git-ignored config:
 
@@ -148,6 +154,129 @@ Secrets.
 ACM-specific load balancer TLS termination is not the default shared path. If an
 environment needs it, layer the required ingress-nginx service annotations
 through Helm values.
+
+#### Configure ingress DNS
+
+1. Set `orchestration.ingress.domain` to the hostname clients will use, such as
+   `zipline.example.com`. After applying, read the Network Load Balancer
+   hostname from the same OpenTofu state:
+
+   ```shell
+   tofu output -raw ingress_load_balancer_target
+   ```
+
+   If the output is empty, connect kubectl to the EKS cluster using the command
+   printed by `tofu output -raw kubeconfig_command`. Wait for the ingress-nginx
+   controller Service to show an external hostname in
+   `kubectl get services -n zipline-system`, then run
+   `tofu apply -refresh-only` and read the output again.
+
+2. In the authoritative DNS zone for your hostname, create a record pointing to
+   that load balancer:
+   - In Route 53, create an **A alias**, select **Alias to Network Load
+     Balancer**, and choose the NLB matching the output in the deployment
+     region. An alias also works at the zone apex.
+   - For a subdomain at another DNS provider, create a **CNAME** from
+     `zipline.example.com` to the hostname in the output. If the provider asks
+     for a relative name in the `example.com` zone, enter `zipline`. At the
+     zone apex, use the provider's load-balancer alias or CNAME flattening
+     feature if supported.
+
+   Use the NLB hostname as the target so DNS follows changes to its addresses.
+   [AWS Network Load Balancer DNS guidance](https://docs.aws.amazon.com/elasticloadbalancing/latest/network/network-load-balancers.html)
+
+3. Run `dig +short zipline.example.com A` and confirm it resolves to the NLB's
+   addresses. Once the certificate is ready, run
+   `curl --fail --show-error https://zipline.example.com/` to verify HTTPS.
+
+#### Use a client-managed TLS certificate
+
+Configure your certificate management system to create and renew a Secret of
+type `kubernetes.io/tls` in the Zipline installation namespace
+(`orchestration.install.namespace`, which defaults to `zipline-system`). The
+Secret must contain `tls.crt` and `tls.key`. The certificate must cover your
+ingress hostname.
+
+Merge these settings into your existing `orchestration` input:
+
+```hcl
+addons = {
+  install_cert_manager = false
+}
+
+ingress = {
+  domain                      = "zipline.customer.example"
+  tls_secret_name             = "customer-zipline-tls"
+  cert_manager_cluster_issuer = ""
+  create_cluster_issuer       = false
+}
+```
+
+Use your DNS hostname and Secret name. Remove any cert-manager issuer
+annotations you previously set in `orchestration.ingress.annotations`.
+
+For an existing deployment, first inventory the Certificates, Ingresses, and
+workloads across the cluster that rely on a Zipline-created ClusterIssuer.
+Before changing the Zipline ingress, migrate every other dependent to an
+independently managed issuer or certificate source and verify that issuance
+and renewal still work. Helm removes the Zipline-created issuer when
+`create_cluster_issuer` becomes `false`.
+
+Create the client-managed Secret under a new name that no cert-manager
+Certificate in the Zipline namespace references. After migrating the other
+dependents, set `tls_secret_name` to the new name and apply the ingress changes
+above, including `create_cluster_issuer = false`. Keep the bundled cert-manager
+enabled during this apply and verify that HTTPS serves the client-managed
+certificate.
+
+Before applying the change to disable cert-manager, review the Terraform plan
+for removal of its Helm release. If you enabled the optional OpenTelemetry
+Operator, verify how its webhook certificate is provisioned before removing
+cert-manager.
+
+**Before disabling the bundled release**, inventory cert-manager resources
+across the cluster:
+
+```sh
+kubectl get issuers,clusterissuers,certificates,certificaterequests,orders,challenges --all-namespaces
+```
+
+The bundled cert-manager chart defaults to `v1.13.3` with `installCRDs = true`.
+Uninstalling that release can delete its custom resource definitions (CRDs)
+and their custom resources across the cluster, including resources used by
+other workloads. Terraform may show only the Helm release removal. Back up the
+resources you need and verify that they are preserved or migrated before
+setting `install_cert_manager = false`.
+[cert-manager v1.13 Helm uninstall guidance](https://cert-manager.io/v1.13-docs/installation/helm/#uninstalling)
+
+#### Use an existing cert-manager ClusterIssuer
+
+If you already run cert-manager in the cluster, you can let it issue and renew
+the certificate. Set `cert_manager_cluster_issuer` to the existing issuer's
+name and set `tls_secret_name` to the Secret cert-manager should populate.
+
+Before setting `install_cert_manager = false` on an existing deployment,
+preserve or migrate the cert-manager CRDs and their resources. If the bundled
+Helm release owns the CRDs, complete that transition before uninstalling it.
+Verify that the selected ClusterIssuer and its Certificates will remain
+available to a working cert-manager controller after the bundled release is
+removed. Set `create_cluster_issuer = false` only after handling any
+Zipline-created issuer as described below.
+
+If Zipline originally created the ClusterIssuer, Helm removes it when you set
+`create_cluster_issuer = false`. Before applying that change, complete an
+ownership handoff that preserves the issuer outside the Zipline Helm release,
+or create an independently managed ClusterIssuer under a different name.
+For a replacement, verify that it is Ready and migrate any other dependents
+of the original issuer first. Then set `cert_manager_cluster_issuer` to the
+replacement name and `create_cluster_issuer = false` in the same Terraform
+apply. Changing the name while creation is enabled makes the chart try to
+create a ClusterIssuer with the replacement's name.
+
+Cert-manager creates and renews the Secret in this mode. Use a Secret name
+reserved for cert-manager so each TLS Secret has a single writer. When switching
+from a client-managed certificate, choose a different Secret name for the
+issuer-managed certificate.
 
 ### Authentication
 

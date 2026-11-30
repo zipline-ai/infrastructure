@@ -1,5 +1,6 @@
 terraform {
-  required_version = ">= 1.9.0"
+  # OpenTofu 1.11.0–1.11.3 can fail when the EKS endpoint is unknown at plan time.
+  required_version = ">= 1.9.0, != 1.11.0, != 1.11.1, != 1.11.2, != 1.11.3"
 
   required_providers {
     aws = {
