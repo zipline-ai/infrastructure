@@ -1,4 +1,4 @@
-{{- if .Values.alloy.enabled }}
+{{- if and .Values.alloy.enabled (not .Values.compute.loki.queryUrl) }}
 {{- $name := printf "%s-alloy" (include "zipline-orchestration.fullname" .) }}
 {{- $namespace := include "zipline-orchestration.computeSystemNamespace" . }}
 {{- $lokiURL := printf "http://%s-loki.%s.svc:3100/loki/api/v1/push" (include "zipline-orchestration.fullname" .) $namespace }}

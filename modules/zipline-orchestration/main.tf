@@ -251,6 +251,8 @@ locals {
   image_pull_secret_name = local.image_pull_secret.create ? kubernetes_secret_v1.docker_hub_creds[0].metadata[0].name : local.image_pull_secret.name
   image_pull_secrets     = local.image_pull_secret_name == "" ? [] : [{ name = local.image_pull_secret_name }]
 
+  external_loki_query_url = try(trimspace(local.orchestration.logging.loki_query_url), "")
+
   addons_defaults = {
     install_external_secrets_operator = true
     install_cert_manager              = true
@@ -897,6 +899,11 @@ resource "terraform_data" "configuration_validation" {
     }
 
     precondition {
+      condition     = local.external_loki_query_url == "" || can(regex("^https?://[^/@?#[:space:]]+(/[^?#@[:space:]]*)?$", local.external_loki_query_url))
+      error_message = "orchestration.logging.loki_query_url must be an HTTP or HTTPS base URL without credentials, query parameters, or a fragment."
+    }
+
+    precondition {
       condition     = !local.image_pull_secret.create || trimspace(local.image_pull_secret.dockerhub_token) != ""
       error_message = "orchestration.image_pull_secret.dockerhub_token must be set when orchestration.image_pull_secret.create is true."
     }
@@ -1105,6 +1112,9 @@ resource "helm_release" "this" {
         ui                 = { host = local.ingress.domain }
         hub                = { host = local.ingress.domain }
       }
+    })] : [],
+    local.external_loki_query_url != "" ? [yamlencode({
+      compute = { loki = { queryUrl = local.external_loki_query_url } }
     })] : [],
   )
 
