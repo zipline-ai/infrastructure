@@ -1032,6 +1032,13 @@ resource "helm_release" "starrocks" {
         watchNamespace    = local.install.namespace
         nodeSelector      = local.starrocks.nodeSelector
         tolerations       = local.starrocks.tolerations
+        securityContext = {
+          runAsNonRoot             = true
+          readOnlyRootFilesystem   = true
+          allowPrivilegeEscalation = false
+          capabilities             = { drop = ["ALL"] }
+          seccompProfile           = { type = "RuntimeDefault" }
+        }
       }
     }
     starrocks = {
