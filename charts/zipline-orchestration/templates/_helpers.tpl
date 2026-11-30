@@ -261,6 +261,18 @@ Hub reads it rather than hard-coding it.
 __ZIPLINE_COMPUTE_NAMESPACE__
 {{- end -}}
 
+{{- define "zipline-orchestration.restrictedPodSecurityContext" -}}
+runAsNonRoot: true
+seccompProfile:
+  type: RuntimeDefault
+{{- end -}}
+
+{{- define "zipline-orchestration.restrictedContainerSecurityContext" -}}
+allowPrivilegeEscalation: false
+capabilities:
+  drop:
+    - ALL
+{{- end -}}
 {{- define "zipline-orchestration.lokiQueryUrl" -}}
 {{- if .Values.compute.loki.queryUrl -}}
 {{- trimSuffix "/" .Values.compute.loki.queryUrl -}}
