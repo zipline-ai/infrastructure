@@ -67,6 +67,20 @@ compute:
       max:
         cpu: "15"
         memory: "56Gi"
+  # Security contexts the Hub puts on job pods. Unset `enabled` follows the
+  # pod-security.kubernetes.io/enforce=restricted label above and below; true
+  # adds the contexts without it. UIDs must match the users in the job images.
+  podSecurity:
+    enabled: null
+    spark:
+      pod: { runAsUser: 185, fsGroup: 185 }
+      container: {}
+    flink:
+      pod: { runAsUser: 9999, fsGroup: 9999 }
+      container: {}
+    ray:
+      pod: { runAsUser: 1000, fsGroup: 1000 }
+      container: {}
   namespaces:
     - name: zipline-default
       team: default

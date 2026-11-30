@@ -423,6 +423,7 @@ for provisioning and permissions.
 | `orchestration.compute.default_namespace` | `zipline-default` | Jobs should default to another namespace. |
 | `orchestration.compute.namespaces` | `[{ name = "zipline-default", team = "default" }]` | Optional: provision explicit namespaces through Helm; not required for dynamically created team namespaces. |
 | `orchestration.compute.namespace_defaults` | `{}` | Compute namespaces need default labels, annotations, ResourceQuota, or LimitRange settings. |
+| `orchestration.compute.pod_security` | `{}` | Job pods need other UIDs or security contexts, or need them without the `enforce: restricted` label. |
 | `orchestration.compute.spark_service_account` | `spark-operator-spark` | Spark jobs use a non-default service account name. |
 | `orchestration.compute.flink_service_account` | `flink` | Flink jobs use a non-default service account name. |
 | `orchestration.compute.rbac_create` | `true` | RBAC is managed outside this chart. |

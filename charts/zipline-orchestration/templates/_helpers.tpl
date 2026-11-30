@@ -272,6 +272,41 @@ capabilities:
   drop:
     - ALL
 {{- end -}}
+
+{{/*
+Security contexts the Hub puts on job pods, as JSON; {} leaves job pods unchanged. Follows the enforce
+label so a namespace cannot require contexts that the Hub does not set.
+*/}}
+{{- define "zipline-orchestration.jobPodSecurity" -}}
+{{- $root := . }}
+{{- $config := .Values.compute.podSecurity | default dict }}
+{{- $on := false }}
+{{- if not (kindIs "invalid" $config.enabled) }}
+{{- if ne (toString $config.enabled) "true" }}
+{{- fail "compute.podSecurity.enabled must be true or unset; unset follows the pod-security.kubernetes.io/enforce label" }}
+{{- end }}
+{{- $on = true }}
+{{- end }}
+{{- $defaultLabels := (.Values.compute.namespaceDefaults | default dict).labels | default dict }}
+{{- range prepend (.Values.compute.namespaces | default list) dict }}
+{{- /* Same precedence as compute-namespace.yaml. */}}
+{{- $labels := merge (dict) $defaultLabels (.labels | default dict) }}
+{{- if eq (toString (get $labels "pod-security.kubernetes.io/enforce")) "restricted" }}
+{{- $on = true }}
+{{- end }}
+{{- end }}
+{{- $contexts := dict }}
+{{- if $on }}
+{{- range $engine := list "spark" "flink" "ray" }}
+{{- $overrides := get $config $engine | default dict }}
+{{- $pod := mergeOverwrite (include "zipline-orchestration.restrictedPodSecurityContext" $root | fromYaml) (deepCopy ($overrides.pod | default dict)) }}
+{{- $container := mergeOverwrite (include "zipline-orchestration.restrictedContainerSecurityContext" $root | fromYaml) (deepCopy ($overrides.container | default dict)) }}
+{{- $_ := set $contexts $engine (dict "pod" $pod "container" $container) }}
+{{- end }}
+{{- end }}
+{{- toJson $contexts }}
+{{- end -}}
+
 {{- define "zipline-orchestration.lokiQueryUrl" -}}
 {{- if .Values.compute.loki.queryUrl -}}
 {{- trimSuffix "/" .Values.compute.loki.queryUrl -}}
