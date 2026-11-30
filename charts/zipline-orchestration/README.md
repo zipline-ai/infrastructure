@@ -136,6 +136,22 @@ Also provide the cluster-wide compute watch permissions from
 `templates/compute-cluster-rbac.yaml`. Disabling chart RBAC delegates these
 permissions to the cluster administrator; it does not disable team provisioning.
 
+### Job pod security contexts
+
+When `compute.namespaceDefaults.labels` or a `compute.namespaces` entry sets
+`pod-security.kubernetes.io/enforce: restricted`, the chart writes Restricted
+security contexts to `podSecurity.json` in the same template, and the Hub puts
+them on every Spark, Flink and Ray job pod. Without that label the file is `{}`
+and job pods are unchanged. The Hub must support `podSecurity.json`; an older Hub
+ignores it, and its job pods are rejected.
+
+Set `compute.podSecurity.enabled: true` when something the chart cannot see
+requires the contexts, such as a label the client applies or a policy engine.
+Use `compute.podSecurity.<spark|flink|ray>.pod` and `.container` to change
+individual fields, for example `runAsUser` for a custom image.
+
+The contexts apply to jobs in all namespaces, so job images must not need root.
+
 ## Compute workload quotas
 
 The chart creates `zipline-backfill` and `zipline-deploy` PriorityClasses that

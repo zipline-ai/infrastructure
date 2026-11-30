@@ -613,6 +613,7 @@ locals {
     spark_defaults         = {}
     flink_defaults         = {}
     namespace_defaults     = {}
+    pod_security           = {}
     workload_priority_classes = {
       enabled = true
       backfill = {
@@ -779,6 +780,7 @@ locals {
       sparkDefaults           = local.compute_spark_defaults
       flinkDefaults           = local.compute_flink_defaults
       namespaceDefaults       = local.compute.namespace_defaults
+      podSecurity             = local.compute.pod_security
       workloadPriorityClasses = local.compute.workload_priority_classes
       modeResourceQuotas      = local.compute.mode_resource_quotas
       imagePrepull            = local.compute_image_prepull
