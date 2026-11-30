@@ -184,6 +184,13 @@ locals {
     nodeSelector   = {}
     tolerations    = []
   }
+  # Resolve the chart version separately from values that depend on cloud resources.
+  starrocks_chart_version = try(contains(keys(local.provider_context), "values"), false) ? (
+    try(local.provider_context.values.starrocks.chartVersion, local.starrocks_defaults.chartVersion)
+    ) : (
+    try(local.orchestration_input.values.starrocks.chartVersion, local.starrocks_defaults.chartVersion)
+  )
+
   starrocks = merge(local.starrocks_defaults, local.starrocks_input, {
     feImage       = merge(local.starrocks_defaults.feImage, try(local.starrocks_input.feImage, {}), try(local.orchestration.starrocks.feImage, {}))
     cnImage       = merge(local.starrocks_defaults.cnImage, try(local.starrocks_input.cnImage, {}), try(local.orchestration.starrocks.cnImage, {}))
@@ -243,9 +250,6 @@ locals {
   image_pull_secret      = merge(local.image_pull_secret_defaults, try(local.orchestration.image_pull_secret, {}))
   image_pull_secret_name = local.image_pull_secret.create ? kubernetes_secret_v1.docker_hub_creds[0].metadata[0].name : local.image_pull_secret.name
   image_pull_secrets     = local.image_pull_secret_name == "" ? [] : [{ name = local.image_pull_secret_name }]
-  helm_release_name      = local.install.release_name
-  helm_fullname          = strcontains(local.helm_release_name, "zipline-orchestration") ? local.helm_release_name : "${local.helm_release_name}-zipline-orchestration"
-  loki_service_url       = "http://${local.helm_fullname}-loki.${local.install.namespace}.svc.cluster.local:3100/loki/api/v1/push"
 
   addons_defaults = {
     install_external_secrets_operator = true
@@ -816,16 +820,6 @@ locals {
       namespace     = local.install.namespace
     }
 
-    promtail = {
-      config = {
-        clients = [
-          {
-            url = local.loki_service_url
-          }
-        ]
-      }
-    }
-
     certManager = {
       enabled     = local.addons.install_cert_manager
       installCRDs = local.addons.install_cert_manager
@@ -941,7 +935,7 @@ resource "kubernetes_namespace_v1" "this" {
 # A provider may need a fixed authentication identity even when the secrets
 # operator Deployment uses a separately named service account.
 resource "kubernetes_service_account_v1" "secret_store" {
-  count = try(local.provider_secrets.secret_store_service_account.create, false) ? 1 : 0
+  count = try(local.provider_context.secrets.secret_store_service_account.create, false) ? 1 : 0
 
   metadata {
     name        = local.provider_secrets.secret_store_service_account.name
@@ -1004,20 +998,13 @@ moved {
 # The upstream chart installs both the StarRocksCluster CRD/operator and the
 # StarRocksCluster custom resource. Keeping it outside the application chart
 # makes the operator lifecycle explicit and lets all cloud wrappers share it.
-#
-# chartVersion MUST be the repo's current latest. The helm provider (2.x) plans a
-# fresh helm_release's computed .version as the repo's latest chart, but applies
-# the pinned version — so when the pin lags behind a newly published chart the
-# apply fails with "Provider produced inconsistent final plan". Keeping the pin at
-# latest makes plan == apply. Bump chartVersion when StarRocks publishes a new
-# kube-starrocks release.
 resource "helm_release" "starrocks" {
   count = local.data_explorer_enabled ? 1 : 0
 
   name       = local.starrocks.clusterName
   repository = "https://starrocks.github.io/starrocks-kubernetes-operator"
   chart      = "kube-starrocks"
-  version    = local.starrocks.chartVersion
+  version    = local.starrocks_chart_version
   namespace  = local.install.namespace
 
   wait            = local.install.helm_wait

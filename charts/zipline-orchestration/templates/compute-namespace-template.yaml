@@ -9,5 +9,7 @@ metadata:
     app.kubernetes.io/component: compute
 data:
   namespacePlaceholder: {{ include "zipline-orchestration.computeNamespacePlaceholder" . | quote }}
+  {{- $defaults := .Values.compute.namespaceDefaults | default dict }}
+  namespaceMetadata.json: {{ dict "labels" ($defaults.labels | default dict) "annotations" ($defaults.annotations | default dict) | toJson | quote }}
   resources.yaml: |
     {{- include "zipline-orchestration.computeNamespaceResources" (dict "root" . "namespace" (include "zipline-orchestration.computeNamespacePlaceholder" .) "overrides" dict) | nindent 4 }}
