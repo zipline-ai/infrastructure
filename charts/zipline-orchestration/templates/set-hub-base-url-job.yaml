@@ -14,6 +14,8 @@ spec:
   backoffLimit: 1
   template:
     spec:
+      securityContext:
+        {{- include "zipline-orchestration.restrictedPodSecurityContext" . | nindent 8 }}
       serviceAccountName: {{ include "zipline-orchestration.serviceAccountName" . }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -31,6 +33,9 @@ spec:
       containers:
       - name: set-hub-url
         image: {{ .Values.orchestration.setHubBaseUrl.image | quote }}
+        securityContext:
+          {{- include "zipline-orchestration.restrictedContainerSecurityContext" $ | nindent 10 }}
+          runAsUser: 10000
         command:
         - /bin/sh
         - -c
