@@ -758,7 +758,7 @@ kube-state-metrics:
                     path: [status, availableWorkerReplicas]
                     nilIsZero: true
               - name: status_condition
-                help: "RayCluster status conditions; 1 for the condition's current status, with KubeRay's reason. RayClusterReplicaFailure carries the API server's refusal when workers cannot be created."
+                help: "RayCluster status conditions; 1 for the condition's current status, with KubeRay's reason. The condition to watch is type=\"ReplicaFailure\" - the Go constant is RayClusterReplicaFailure but its value is the short form, so a query written from the constant name matches nothing - which carries the API server's refusal when workers cannot be created."
                 each:
                   type: StateSet
                   stateSet:
