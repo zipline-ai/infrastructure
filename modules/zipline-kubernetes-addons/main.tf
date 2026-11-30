@@ -11,6 +11,16 @@ locals {
     webhook = {
       create = false
     }
+    podSecurityContext = {
+      runAsUser      = 9999
+      runAsGroup     = 9999
+      runAsNonRoot   = true
+      seccompProfile = { type = "RuntimeDefault" }
+    }
+    operatorSecurityContext = {
+      allowPrivilegeEscalation = false
+      capabilities             = { drop = ["ALL"] }
+    }
     defaultConfiguration = {
       "flink-conf.yaml" = "kubernetes.operator.jm-deployment.shutdown-ttl: 5 m\n"
     }
