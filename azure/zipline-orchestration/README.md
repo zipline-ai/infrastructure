@@ -10,9 +10,8 @@ access, Azure Monitor managed Prometheus, and Azure load balancer integrations
 for ingress-nginx. The shared `modules/zipline-orchestration` module owns the
 common Helm values and chart installation behavior.
 
-DNS records are intentionally not managed here. After apply, use the
-`ingress_load_balancer_target` output in the DNS automation for the target
-environment.
+Set up the hostname in your DNS provider after apply. See [Configure ingress
+DNS](#configure-ingress-dns) for the record type and target.
 
 ## Configuration Files
 
@@ -131,6 +130,125 @@ ingress-nginx through Kubernetes TLS Secrets.
 
 Azure Application Gateway or Front Door can be layered in front of ingress-nginx
 without changing the shared chart boundary.
+
+#### Configure ingress DNS
+
+1. Set `orchestration.ingress.domain` to the hostname clients will use, such as
+   `zipline.example.com`. After applying, read the AKS load balancer target:
+
+   ```shell
+   tofu output -raw ingress_load_balancer_target
+   ```
+
+   If the output is empty, connect kubectl to the AKS cluster and wait for the
+   ingress-nginx controller Service to show its external address in
+   `kubectl get services -n zipline-system`. Run
+   `tofu apply -refresh-only` and read the output again.
+
+2. In the authoritative DNS zone for your hostname, create an **A** record for
+   `zipline.example.com` using the IPv4 address from the output. If the provider
+   asks for a relative name in the `example.com` zone, enter `zipline`. If the
+   deployment returns a hostname instead, use a **CNAME** for a subdomain.
+   For a stable IP across load balancer replacements, configure a pre-created
+   public IP using `azure.ingress_load_balancer_ip`.
+   [Azure DNS record setup](https://learn.microsoft.com/en-us/azure/dns/dns-getstarted-portal)
+
+3. Run `dig +short zipline.example.com A` and confirm it resolves to the
+   expected IP. Once the certificate is ready, run
+   `curl --fail --show-error https://zipline.example.com/` to verify HTTPS.
+
+#### Use a client-managed TLS certificate
+
+Configure your certificate management system to create and renew a Secret of
+type `kubernetes.io/tls` in the Zipline installation namespace
+(`orchestration.install.namespace`, which defaults to `zipline-system`). The
+Secret must contain `tls.crt` and `tls.key`. The certificate must cover your
+ingress hostname.
+
+Merge these settings into your existing `orchestration` input:
+
+```hcl
+addons = {
+  install_cert_manager = false
+}
+
+ingress = {
+  domain                      = "zipline.customer.example"
+  tls_secret_name             = "customer-zipline-tls"
+  cert_manager_cluster_issuer = ""
+  create_cluster_issuer       = false
+}
+```
+
+Use your DNS hostname and Secret name. Remove any cert-manager issuer
+annotations you previously set in `orchestration.ingress.annotations`.
+
+Set `cert_manager_cluster_issuer` explicitly to `""` to clear the Azure
+default of `letsencrypt-prod`.
+
+For an existing deployment, first inventory all Certificates, Ingresses, and
+workloads across the cluster that rely on a Zipline-created ClusterIssuer.
+Migrate every dependent outside the Zipline ingress to an independently managed
+issuer or certificate source and verify that issuance and renewal still work.
+Helm removes the Zipline-created issuer when `create_cluster_issuer` becomes
+`false`.
+
+Create the client-managed Secret under a new name that no cert-manager
+Certificate in the Zipline namespace references. After those dependents have
+migrated, set `tls_secret_name` to that name and apply the ingress changes above,
+including `create_cluster_issuer = false`, while keeping the bundled cert-manager
+enabled. Then verify that the HTTPS endpoint serves the client-managed certificate.
+
+Before applying the change to disable cert-manager,
+review the Terraform plan for removal of its Helm release. If you enabled the
+optional OpenTelemetry Operator, verify how its webhook certificate is
+provisioned before removing cert-manager.
+
+**Before disabling the bundled release**, inventory cert-manager resources
+across the cluster:
+
+```sh
+kubectl get issuers,clusterissuers,certificates,certificaterequests,orders,challenges --all-namespaces
+```
+
+The bundled cert-manager chart defaults to `v1.13.3` with `installCRDs = true`.
+Uninstalling that release can delete its custom resource definitions (CRDs)
+and their custom resources across the cluster, including resources used by
+other workloads. Terraform may show only the Helm release removal. Back up the
+resources you need and verify that they are preserved or migrated before
+setting `install_cert_manager = false`.
+[cert-manager v1.13 Helm uninstall guidance](https://cert-manager.io/v1.13-docs/installation/helm/#uninstalling)
+
+#### Use an existing cert-manager ClusterIssuer
+
+If you already run cert-manager in the cluster, you can let it issue and renew
+the certificate. Set `cert_manager_cluster_issuer` to the existing issuer's
+name, set `tls_secret_name` to the Secret cert-manager should populate, and set
+`install_cert_manager` and `create_cluster_issuer` to `false`.
+
+If Zipline originally created the ClusterIssuer, Helm removes it when
+`create_cluster_issuer` becomes `false`. Complete an ownership handoff that
+preserves the issuer outside the Zipline Helm release, or migrate to an
+independently managed ClusterIssuer:
+
+1. Create the replacement under a different name and verify it is Ready. Keep
+   the original `cert_manager_cluster_issuer` value and leave
+   `create_cluster_issuer = true` so Helm continues to manage the original.
+2. Set `orchestration.ingress.annotations["cert-manager.io/cluster-issuer"]` to
+   the replacement name and apply. Migrate any other Ingresses and Certificates
+   that reference the original issuer. Verify that every dependent Certificate
+   references the replacement and can still be issued and renewed.
+3. Set `cert_manager_cluster_issuer` to the replacement name, set
+   `create_cluster_issuer = false`, and remove the temporary annotation override
+   in the same Terraform apply. This retires the original issuer.
+
+Keep a working cert-manager controller and its CRDs in place throughout the
+migration.
+
+Cert-manager creates and renews the Secret in this mode. Use a Secret name
+reserved for cert-manager so each TLS Secret has a single writer. When switching
+from a client-managed certificate, choose a different Secret name for the
+issuer-managed certificate.
 
 ### Authentication
 
