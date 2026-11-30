@@ -73,15 +73,6 @@ orchestration = {
   ingress = {
     external_controller = true
     domain              = "zipline.example.com"
-
-## Use a client-managed Loki-compatible backend
-
-Merge the following into your existing AWS, Azure, or GKE `.tfvars`:
-
-```hcl
-orchestration = {
-  logging = {
-    loki_query_url = "https://logs.example.com"
   }
 }
 ```
@@ -119,6 +110,18 @@ When migrating an existing deployment, test your routes and TLS against the
 client-managed endpoint before switching DNS and applying the opt-in setting.
 The apply removes the bundled controller and routes. On GKE, it also releases
 the Terraform-reserved ingress address if one was created for that controller.
+
+## Use a client-managed Loki-compatible backend
+
+Merge the following into your existing AWS, Azure, or GKE `.tfvars`:
+
+```hcl
+orchestration = {
+  logging = {
+    loki_query_url = "https://logs.example.com"
+  }
+}
+```
 
 Set `loki_query_url` to the base URL. Hub and UI append
 `/loki/api/v1/query_range`. The endpoint must be reachable from their pods
