@@ -1,5 +1,6 @@
 """Render the automatic team namespace template, including external RBAC installs."""
 
+import json
 from pathlib import Path
 import subprocess
 import unittest
@@ -63,6 +64,16 @@ class TeamNamespacesTest(unittest.TestCase):
         self.assertEqual(binding["subjects"], [{
             "kind": "ServiceAccount", "name": "orchestration-sa", "namespace": "zipline-system",
         }])
+
+    def test_template_carries_namespace_default_metadata(self):
+        labels = {"pod-security.kubernetes.io/enforce": "restricted"}
+        annotations = {"example.com/owner": "platform"}
+        documents = render({"namespaceDefaults": {"labels": labels, "annotations": annotations}})
+        metadata = json.loads(resource(documents, "ConfigMap", TEMPLATE_NAME)["data"]["namespaceMetadata.json"])
+        self.assertEqual(metadata, {"labels": labels, "annotations": annotations})
+
+        metadata = json.loads(resource(render(), "ConfigMap", TEMPLATE_NAME)["data"]["namespaceMetadata.json"])
+        self.assertEqual(metadata, {"labels": {}, "annotations": {}})
 
     def test_external_rbac_still_installs_complete_template(self):
         documents = render({"rbac": {"create": False}})
