@@ -125,6 +125,9 @@ Override workload and helper images in your `.tfvars` file using the
 
 ### Ingress and TLS
 
+To bring your own controller and routes, see the
+[client-managed ingress setup](../../modules/zipline-orchestration/README.md#use-a-client-managed-ingress-controller).
+
 By default, the wrapper creates an internet-facing NLB for ingress-nginx and the
 shared chart creates Kubernetes Ingress resources for `orchestration.ingress.domain`.
 TLS termination is expected to happen at ingress-nginx through Kubernetes TLS
