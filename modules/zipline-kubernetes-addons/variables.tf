@@ -119,10 +119,5 @@ variable "metrics_server_version" {
 variable "metrics_server_values" {
   description = "Additional Metrics Server chart values."
   type        = any
-  default = {
-    args = [
-      "--kubelet-preferred-address-types=InternalIP,Hostname,InternalDNS,ExternalDNS,ExternalIP",
-      "--kubelet-insecure-tls",
-    ]
-  }
+  default     = {}
 }

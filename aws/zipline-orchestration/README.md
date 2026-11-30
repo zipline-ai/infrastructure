@@ -613,6 +613,96 @@ The shared module installs common Kubernetes addons by default.
 | `orchestration.addons.external_secrets_operator_values` | `{}` | The External Secrets Operator Helm release needs custom values. |
 | `orchestration.addons.cert_manager_values` | `{}` | The cert-manager Helm release needs custom values. |
 
+### Use a private image registry
+
+Mirror the images for every enabled workload, add-on, and Helm hook into the
+registry the cluster can reach. Keep the original tags and any platform
+manifests used by your nodes. When a chart pins a digest, preserve that digest
+in the mirror or set the chart's digest field to the mirror's digest. Ensure
+the nodes can authenticate to the registry. With same-account private ECR,
+the AWS wrapper grants ECR pull access to its EKS and Karpenter node roles.
+For EKS without internet egress, configure access to the ECR API, ECR registry,
+and S3 image layers.
+[Private EKS cluster requirements](https://docs.aws.amazon.com/eks/latest/userguide/private-clusters.html)
+
+Start with the [Zipline workload image overrides](../../modules/zipline-orchestration/README.md#override-workload-images).
+Then merge add-on overrides into the existing `aws` and `orchestration`
+objects in your `.tfvars`. This example assumes you mirror the AWS Load
+Balancer Controller, Fluent Bit, and Flink Operator repositories at the paths
+shown, with the tags expected by their pinned charts.
+
+```hcl
+aws = {
+  load_balancer_controller_values = {
+    image = { repository = "registry.example.com/eks/aws-load-balancer-controller" }
+  }
+  fluent_bit_values = {
+    image = { repository = "registry.example.com/fluent/fluent-bit" }
+  }
+}
+
+orchestration = {
+  addons = {
+    flink_operator_values = {
+      image = { repository = "registry.example.com/apache/flink-kubernetes-operator" }
+    }
+  }
+}
+```
+
+Use the following settings for the rest of your deployment. A repository field
+takes the registry and repository path unless the chart also has a separate
+registry field. Keep any existing values in these maps.
+
+| Component | Terraform input | Image keys in that input |
+| --- | --- | --- |
+| Karpenter | `aws.karpenter.values` | `controller.image.repository`, `controller.image.tag`, and `controller.image.digest` |
+| Fluent Bit hooks and reload sidecar | `aws.fluent_bit_values` | `testFramework.image` and `hotReload.image` if used |
+| NVIDIA device plugin for Ray GPU pools | `aws.nvidia_device_plugin_image` | Full image reference |
+| External Secrets Operator | `orchestration.addons.external_secrets_operator_values` | `image.repository`, `webhook.image.repository`, and `certController.image.repository`. Set `bitwarden-sdk-server.image.repository` if enabled. |
+| cert-manager | `orchestration.addons.cert_manager_values` | `image.repository`, `webhook.image.repository`, `cainjector.image.repository`, `acmesolver.image.repository`, and `startupapicheck.image.repository`. The ACME solver image is used when issuing certificates. |
+| KubeRay Operator | `orchestration.addons.kuberay_operator_values` | `image.repository` |
+| Metrics Server | `orchestration.addons.metrics_server_values` | `image.repository` and `addonResizer.image.repository` if enabled |
+| OpenTelemetry Operator, if enabled | `orchestration.addons.opentelemetry_operator_values` | `manager.image`, `kubeRBACProxy.image`, and `testFramework.image` for Helm tests. Set the collector, allocator, OpAMP, and instrumentation image settings under `manager` for the resources you use. |
+| StarRocks Operator, if Data Explorer is enabled | `orchestration.starrocks.operatorImage` | `repository` and optional `tag`. Set the existing FE/CN and catalog helper image overrides too. |
+| ingress-nginx | Map in `orchestration.extra_values` | `ingress-nginx-ui.controller.image` and `ingress-nginx-ui.controller.admissionWebhooks.patch.image`. Each uses separate `registry` and `image` keys. Mirror the default backend and OpenTelemetry module images too if enabled. |
+| Spark Operator | Map in `orchestration.extra_values` | `spark-operator.image` and `spark-operator.hook.image`. Each uses separate `registry` and `repository` keys. |
+| kube-state-metrics | Map in `orchestration.extra_values` | `kube-state-metrics.image` and, if enabled, `kube-state-metrics.kubeRBACProxy.image`. Each uses separate `registry` and `repository` keys. |
+| Grafana Alloy, if bundled logging is enabled | Map in `orchestration.extra_values` | `alloy.image` as a full image reference |
+
+For example, if your mirror preserves upstream repository paths, this Helm
+values entry redirects Spark Operator and its CRD hook:
+
+```hcl
+orchestration = {
+  extra_values = [{
+    spark-operator = {
+      image = { registry = "registry.example.com" }
+      hook  = { image = { registry = "registry.example.com" } }
+    }
+  }]
+}
+```
+
+The Terraform runner still needs access to the public chart sources for
+separately installed Helm releases. EKS-managed components such as VPC CNI
+and EBS CSI still use AWS-managed image references. This configuration needs
+an exception for those registries. A policy that blocks them also requires
+changes to how the EKS system components are installed.
+
+Test with registry restrictions enabled on a fresh cluster. Inspect the
+rendered manifests, including hooks, and run the job types you use. Supply
+mirrored images in job specifications for any client-defined workloads and
+check the resulting pods, including init containers:
+
+```shell
+kubectl get pods -A -o json | jq -r '
+  .items[] | .metadata.namespace as $ns | .metadata.name as $pod |
+  (.spec.initContainers[]?, .spec.containers[]?, .spec.ephemeralContainers[]?) |
+  [$ns, $pod, .image] | @tsv
+'
+```
+
 ### Runtime and Advanced Helm Overrides
 
 Use these as escape hatches for environment-specific behavior that is not

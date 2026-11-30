@@ -998,6 +998,9 @@ module "addons" {
   kuberay_operator_values           = local.addons.kuberay_operator_values
   install_opentelemetry_operator    = local.addons.install_opentelemetry_operator
   install_metrics_server            = local.addons.install_metrics_server
+  flink_operator_values             = try(local.addons.flink_operator_values, {})
+  opentelemetry_operator_values     = try(local.addons.opentelemetry_operator_values, {})
+  metrics_server_values             = try(local.addons.metrics_server_values, {})
 
   depends_on = [kubernetes_namespace_v1.this]
 }
@@ -1030,6 +1033,7 @@ resource "helm_release" "starrocks" {
       starrocksOperator = {
         namespaceOverride = local.install.namespace
         watchNamespace    = local.install.namespace
+        image             = try(local.orchestration_input.starrocks.operatorImage, {})
         nodeSelector      = local.starrocks.nodeSelector
         tolerations       = local.starrocks.tolerations
         securityContext = {

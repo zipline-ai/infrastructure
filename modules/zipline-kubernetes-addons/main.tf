@@ -122,5 +122,10 @@ resource "helm_release" "metrics_server" {
   namespace  = "kube-system"
   version    = var.metrics_server_version
 
-  values = [yamlencode(var.metrics_server_values)]
+  values = [yamlencode(merge({
+    args = [
+      "--kubelet-preferred-address-types=InternalIP,Hostname,InternalDNS,ExternalDNS,ExternalIP",
+      "--kubelet-insecure-tls",
+    ]
+  }, var.metrics_server_values))]
 }

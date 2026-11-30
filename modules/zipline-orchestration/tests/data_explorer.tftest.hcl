@@ -30,6 +30,7 @@ run "enabled" {
   variables {
     orchestration = merge(var.orchestration, {
       data_explorer     = { enabled = true }
+      starrocks         = { operatorImage = { repository = "registry.example.com/starrocks/operator" } }
       values            = { starrocks = { feConfig = { run_mode = "shared_data" } } }
       extra_values_yaml = ["dataExplorer:\n  enabled: false\n"]
     })
@@ -37,6 +38,13 @@ run "enabled" {
   assert {
     condition     = length(helm_release.starrocks) == 1
     error_message = "Enabling Data Explorer must deploy StarRocks."
+  }
+  assert {
+    condition = (
+      yamldecode(helm_release.starrocks[0].values[0]).operator.starrocksOperator.image.repository == "registry.example.com/starrocks/operator" &&
+      yamldecode(helm_release.starrocks[0].values[0]).operator.starrocksOperator.securityContext.runAsNonRoot
+    )
+    error_message = "The StarRocks operator image override must preserve its security context."
   }
   assert {
     condition     = yamldecode(reverse(helm_release.this.values)[0]).dataExplorer.enabled == true

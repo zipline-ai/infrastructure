@@ -135,6 +135,8 @@ resource "helm_release" "aws_load_balancer_controller" {
   namespace  = "kube-system"
   version    = "1.7.1"
 
+  values = try([yamlencode(var.aws.load_balancer_controller_values)], [])
+
   set {
     name  = "clusterName"
     value = aws_eks_cluster.main.name
@@ -206,7 +208,7 @@ resource "helm_release" "fluent_bit" {
   namespace  = "kube-system"
   version    = "0.43.0"
 
-  values = [<<-EOT
+  values = concat([<<-EOT
 resources:
   requests:
     cpu: 50m
@@ -248,7 +250,7 @@ config:
         auto_create_group true
         retry_limit       false
 EOT
-  ]
+  ], try([yamlencode(var.aws.fluent_bit_values)], []))
 
   depends_on = [
     aws_eks_node_group.default,

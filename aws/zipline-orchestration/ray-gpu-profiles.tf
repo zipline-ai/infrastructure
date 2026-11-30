@@ -56,7 +56,7 @@ resource "kubernetes_daemon_set_v1" "nvidia_device_plugin" {
         }
         container {
           name  = "nvidia-device-plugin"
-          image = "nvcr.io/nvidia/k8s-device-plugin:v0.17.1"
+          image = try(var.aws.nvidia_device_plugin_image, "nvcr.io/nvidia/k8s-device-plugin:v0.17.1")
           env {
             name  = "FAIL_ON_INIT_ERROR"
             value = "true"
