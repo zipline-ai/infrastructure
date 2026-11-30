@@ -127,7 +127,7 @@ client-managed network controls or a gateway that supplies any upstream
 authentication and tenant headers. Remove any manual `LOKI_URL` environment
 override so Hub and UI use the configured endpoint.
 
-Zipline skips the bundled Loki and Promtail when this setting is present.
+Zipline skips the bundled Loki and Alloy when this setting is present.
 Configure your collector to send Hub and compute pod logs to your backend
 before switching. Preserve the Kubernetes stream labels `namespace`, `pod`,
 and `container`, the `app` and `component` labels for Flink, and the

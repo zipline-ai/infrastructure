@@ -1106,8 +1106,7 @@ resource "helm_release" "this" {
       }
     })] : [],
     local.external_loki_query_url != "" ? [yamlencode({
-      compute  = { loki = { queryUrl = local.external_loki_query_url } }
-      promtail = { enabled = false }
+      compute = { loki = { queryUrl = local.external_loki_query_url } }
     })] : [],
   )
 

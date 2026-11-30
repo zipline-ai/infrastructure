@@ -6,7 +6,7 @@ The chart renders:
 
 - Hub, UI, Eval, and optional Fetcher services
 - Ingress controllers and ingress resources for the public service endpoints
-- Spark operator, Spark driver RBAC, Spark History Server, Loki, and Promtail
+- Spark operator, Spark driver RBAC, Spark History Server, Loki, and Alloy
 - Polaris catalog bootstrap and RBAC reconciliation
 - StarRocks Data Explorer, initialized against the in-cluster Polaris Iceberg
   REST catalog

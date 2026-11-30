@@ -25,7 +25,6 @@ class ExternalLokiTest(unittest.TestCase):
                 }
                 if external:
                     values["compute"]["loki"]["queryUrl"] = "https://logs.example.com/"
-                    values["promtail"] = {"enabled": False}
                 result = subprocess.run(
                     ["helm", "template", "test", str(CHART), "-f", "-"],
                     input=yaml.safe_dump(values), text=True, capture_output=True, check=True,
@@ -39,7 +38,9 @@ class ExternalLokiTest(unittest.TestCase):
                         (kind, "test-zipline-orchestration-loki") in resources,
                         not external,
                     )
-                self.assertEqual(("DaemonSet", "test-promtail") in resources, not external)
+                self.assertEqual(
+                    ("Deployment", "test-zipline-orchestration-alloy") in resources, not external,
+                )
                 query_url = (
                     "https://logs.example.com" if external
                     else "http://test-zipline-orchestration-loki.default.svc.cluster.local:3100"
