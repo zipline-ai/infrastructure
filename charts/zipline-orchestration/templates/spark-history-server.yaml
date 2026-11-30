@@ -67,6 +67,10 @@ spec:
         runAsUser: 185
         fsGroup: 185
       serviceAccountName: {{ include "zipline-orchestration.serviceAccountName" . }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       {{- if and .Values.compute.systemPriorityClass.enabled .Values.compute.systemPriorityClass.name }}
       priorityClassName: {{ .Values.compute.systemPriorityClass.name }}
       {{- end }}
@@ -86,7 +90,7 @@ spec:
       {{- end }}
       initContainers:
         - name: prepare-cache
-          image: {{ include "zipline-orchestration.sparkImage" . | quote }}
+          image: {{ default (include "zipline-orchestration.sparkImage" .) .Values.compute.historyServer.image | quote }}
           securityContext:
             {{- include "zipline-orchestration.restrictedContainerSecurityContext" $ | nindent 12 }}
           command: ["sh", "-c", "mkdir -p /data/spark-history-cache"]
@@ -95,7 +99,7 @@ spec:
               mountPath: /data
       containers:
         - name: history-server
-          image: {{ include "zipline-orchestration.sparkImage" . | quote }}
+          image: {{ default (include "zipline-orchestration.sparkImage" .) .Values.compute.historyServer.image | quote }}
           securityContext:
             {{- include "zipline-orchestration.restrictedContainerSecurityContext" $ | nindent 12 }}
           imagePullPolicy: Always

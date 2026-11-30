@@ -55,7 +55,7 @@ spec:
       terminationGracePeriodSeconds: 0
       containers:
         - name: pause
-          image: registry.k8s.io/pause:3.9
+          image: {{ .Values.compute.warmPool.image | quote }}
           securityContext:
             {{- include "zipline-orchestration.restrictedContainerSecurityContext" $ | nindent 12 }}
           # Warm-pool capacity is configured independently from application sizing.
