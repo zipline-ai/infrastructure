@@ -477,6 +477,7 @@ orchestration:
 
   eval:
     image: ""
+    runAsUser: 999 # Numeric UID of hubuser; Hadoop login fails for a UID without a passwd entry.
     replicas: 1
     port: 3904
     env: []
