@@ -337,6 +337,13 @@ data "aws_iam_policy_document" "spark_compute_cloudwatch_logs_policy" {
     ]
     resources = ["*"]
   }
+
+  # DynamoDB import calls this as the caller when it creates its log group.
+  statement {
+    effect    = "Allow"
+    actions   = ["logs:PutRetentionPolicy"]
+    resources = ["arn:${data.aws_partition.current.partition}:logs:${local.cloud_args.region}:${data.aws_caller_identity.current.account_id}:log-group:/aws-dynamodb/imports*"]
+  }
 }
 
 resource "aws_iam_role_policy" "spark_compute_cloudwatch_logs" {
