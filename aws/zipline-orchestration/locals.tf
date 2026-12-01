@@ -616,6 +616,11 @@ locals {
         { name = "AWS_DEFAULT_REGION", value = local.cloud_args.region },
       ]
       bootstrap = {
+        # Read-only principals for systems outside Crucible, as a named input
+        # rather than through orchestration.values: that path is a shallow
+        # merge(), so a tfvars `polaris` block would replace this whole object
+        # and drop the storage roleArn with it.
+        externalReaders = try(var.orchestration.polaris_external_readers, [])
         runtimeClient = {
           credentialsSecret = {
             name = local.polaris_client_secret_name

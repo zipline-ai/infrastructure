@@ -1,6 +1,15 @@
 {{- $runtimeClient := default dict .Values.polaris.bootstrap.runtimeClient -}}
 {{- $credentialsSecret := default dict $runtimeClient.credentialsSecret -}}
 {{- $secretName := default "polaris-client-credentials" $credentialsSecret.name -}}
+{{- /* Readers' credentials are written and re-read by the same bootstrap job, so
+each reader's secret has to be nameable here too — a reader missing from this
+list reconciles once and then fails on the next upgrade, when the job tries to
+patch the secret it already created. Defaults match polaris.yaml. */ -}}
+{{- $secretNames := list $secretName -}}
+{{- range $reader := default (list) .Values.polaris.bootstrap.externalReaders -}}
+{{- $readerSecret := default dict $reader.credentialsSecret -}}
+{{- $secretNames = append $secretNames (default (printf "polaris-%s-credentials" $reader.principal) $readerSecret.name) -}}
+{{- end -}}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -16,7 +25,7 @@ rules:
     verbs: ["create"]
   - apiGroups: [""]
     resources: ["secrets"]
-    resourceNames: [{{ $secretName | quote }}]
+    resourceNames: {{ toJson (uniq $secretNames) }}
     verbs: ["get", "patch", "update"]
   - apiGroups: ["apps"]
     resources: ["deployments"]

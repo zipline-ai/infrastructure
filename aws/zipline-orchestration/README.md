@@ -663,6 +663,86 @@ principal, grants it access to the seeded catalog role, writes its
 Kubernetes Secret as `OC_CREDENTIAL`, and restarts Hub so Spark catalog
 placeholders can be resolved without customer-supplied Polaris credentials.
 
+## Reading Iceberg from outside Crucible
+
+A system outside the cluster — a customer's own training platform, say — reads
+Zipline's Iceberg tables through the published catalog. Polaris already serves
+it at `https://<orchestration.ingress.domain>/services/catalog`, so no network
+work is involved; what the external system needs is a Polaris principal that
+can only read.
+
+**No AWS identity is required on the reader's side.** Polaris vends scoped,
+temporary storage credentials from its own `*-polaris-storage` role, bounded by
+`polaris.bootstrap.rbac.catalog.storage.allowedLocations`. The reader
+authenticates to Polaris; Polaris authenticates to S3. Nothing in the reader's
+environment needs permission on the warehouse bucket, which is also why the
+check below only means something with `AWS_*` unset.
+
+Declare each reader as a field on the `orchestration` object in the
+environment's tfvars:
+
+```hcl
+orchestration = {
+  # ...existing fields...
+  polaris_external_readers = [{
+    principal     = "coinbase-reader"
+    catalogGrants = ["TABLE_READ_DATA", "TABLE_READ_PROPERTIES", "TABLE_LIST",
+                     "NAMESPACE_READ_PROPERTIES", "NAMESPACE_LIST"]
+  }]
+}
+```
+
+`principalRole`, `catalogRole`, and `credentialsSecret` default to the
+principal's name; `namespaces` narrows the grants. This is a named input rather
+than a `polaris` block under `orchestration.values` because that path is a
+shallow `merge()` — a tfvars `polaris` object would replace the one Terraform
+builds and take the storage `roleArn` with it.
+
+The bootstrap hook creates the principal, a principal role, and a catalog role
+holding only those grants, then writes `client_id:client_secret` to the
+`polaris-<principal>-credentials` Secret. Read it once and hand it over out of
+band:
+
+```bash
+kubectl -n zipline-system get secret polaris-coinbase-reader-credentials \
+  -o jsonpath='{.data.CREDENTIAL}' | base64 -d
+```
+
+Only read privileges are accepted — `helm template` and therefore
+`terraform plan` fail on a write privilege or on reuse of the engine's catalog
+role, so a credential issued for reading cannot be used to write. Grants are
+catalog-wide unless `namespaces` narrows them; a namespace listed there must
+already exist, since readers do not create namespaces.
+
+Verify from a host outside the cluster, with no AWS credentials in the
+environment:
+
+```bash
+env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN \
+    -u AWS_PROFILE python3 - <<'PY'
+from pyiceberg.catalog import load_catalog
+
+catalog = load_catalog("polaris", **{
+    "type": "rest",
+    "uri": "https://<orchestration.ingress.domain>/services/catalog",
+    "warehouse": "polaris_<customer_name>",
+    "credential": "<client_id>:<client_secret>",
+    "scope": "PRINCIPAL_ROLE:coinbase-reader",
+    "header.X-Iceberg-Access-Delegation": "vended-credentials",
+})
+print(catalog.list_namespaces())
+print(catalog.load_table("default.<table>").scan(limit=10).to_arrow())
+PY
+```
+
+The reader is only correct if it also *fails* to do more than read. Both of
+these must raise:
+
+```python
+catalog.create_table("default.probe", schema)          # TABLE_CREATE not granted
+catalog.load_table("<other_team>.<table>")             # outside the granted scope
+```
+
 ## Data Explorer
 
 Data Explorer is enabled by default. To turn it off, add this field to the
