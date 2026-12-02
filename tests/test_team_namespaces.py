@@ -35,6 +35,15 @@ def resource(documents, kind, name):
     return next(doc for doc in documents if doc["kind"] == kind and doc["metadata"]["name"] == name)
 
 
+def allows(role, group, name, verb):
+    return any(
+        (group in rule["apiGroups"] or "*" in rule["apiGroups"])
+        and (name in rule["resources"] or "*" in rule["resources"])
+        and (verb in rule["verbs"] or "*" in rule["verbs"])
+        for rule in role["rules"]
+    )
+
+
 class TeamNamespacesTest(unittest.TestCase):
     def assert_template_installed(self, documents):
         template = resource(documents, "ConfigMap", TEMPLATE_NAME)
@@ -64,6 +73,38 @@ class TeamNamespacesTest(unittest.TestCase):
         self.assertEqual(binding["subjects"], [{
             "kind": "ServiceAccount", "name": "orchestration-sa", "namespace": "zipline-system",
         }])
+
+    def test_hub_submits_operator_crds_without_direct_workload_access(self):
+        role = resource(render(), "ClusterRole", "test-zipline-orchestration-compute-submitter")
+        lifecycle = {"get", "list", "watch", "create", "update", "patch", "delete"}
+        for group, name in (("sparkoperator.k8s.io", "sparkapplications"),
+                            ("flink.apache.org", "flinkdeployments"), ("ray.io", "rayjobs")):
+            for verb in lifecycle:
+                with self.subTest(resource=name, verb=verb):
+                    self.assertTrue(allows(role, group, name, verb))
+        for name in ("pods", "pods/log"):
+            for verb in ("get", "list", "watch"):
+                with self.subTest(resource=name, verb=verb):
+                    self.assertTrue(allows(role, "", name, verb))
+            for verb in ("create", "update", "patch", "delete", "deletecollection"):
+                with self.subTest(resource=name, verb=verb):
+                    self.assertFalse(allows(role, "", name, verb))
+        for group, name in (("", "pods/exec"), ("apps", "deployments"),
+                            ("apps", "deployments/scale"), ("batch", "jobs")):
+            for verb in lifecycle | {"deletecollection"}:
+                with self.subTest(resource=name, verb=verb):
+                    self.assertFalse(allows(role, group, name, verb))
+
+    def test_engine_roles_keep_direct_workload_permissions(self):
+        documents = render()
+        spark = resource(documents, "ClusterRole", "test-zipline-orchestration-spark-driver")
+        flink = resource(documents, "ClusterRole", "test-zipline-orchestration-flink-jobmanager")
+        for name in ("pods", "services", "configmaps", "persistentvolumeclaims"):
+            with self.subTest(engine="spark", resource=name):
+                self.assertTrue(allows(spark, "", name, "create"))
+        self.assertTrue(allows(flink, "", "pods", "create"))
+        self.assertTrue(allows(flink, "apps", "deployments", "get"))
+        self.assertTrue(allows(flink, "apps", "deployments", "create"))
 
     def test_template_carries_namespace_default_metadata(self):
         labels = {"pod-security.kubernetes.io/enforce": "restricted"}
