@@ -51,6 +51,21 @@ Run with a backend configured for the target environment:
 tofu init -reconfigure -backend-config=backend.hcl
 ```
 
+For `crucible-aws.zipline.ai` (customer `crucible`), the pull script applies
+`crucible-cost-overrides.jq` to the downloaded configuration: baseline nodes use
+`m5a.large` and the Spark warm pool is disabled. Node counts and Karpenter pools
+are preserved; Spark executors already default to Spot. Disabling the warm pool
+reduces idle capacity at the cost of cold-start latency. Other environments and
+shared Terraform defaults are unaffected. The credential-bearing tfvars remain
+git-ignored.
+
+Review `tofu plan` before applying, particularly any managed node-group replacement
+caused by changing instance type. Pulling config or merging this policy does not
+deploy it. After review, `../../push_crucible_config.sh aws` can persist the updated
+local configuration to the canary bucket; use the normal OpenTofu apply workflow
+to deploy. To roll back, revert the policy and restore the prior instance type and
+warm-pool setting in the environment configuration before planning again.
+
 If you use the OpenTofu 1.11 series, use 1.11.4 or later. Earlier 1.11
 releases can fail when a fresh apply creates EKS and the Kubernetes provider
 learns the cluster endpoint during apply. One symptom is an inconsistent

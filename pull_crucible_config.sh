@@ -127,6 +127,11 @@ case "${cloud}" in
     aws s3 cp "s3://${bucket}/${backend_key}" "${tmp_backend}"
     aws s3 cp "s3://${bucket}/${wrapper_key}" "${tmp_tfvars}"
     require_grouped_tfvars aws "${tmp_tfvars}"
+    # Keep the canary cost policy reviewable without committing its credentials.
+    # Evaluate before replacing local files so a failed filter leaves them intact.
+    cost_tfvars="$(jq -f "${repo_root}/aws/zipline-orchestration/crucible-cost-overrides.jq" "${tmp_tfvars}")"
+    printf '%s\n' "${cost_tfvars}" > "${tmp_tfvars}"
+    unset cost_tfvars
     clean_ignored_config_files "${root_dest}"
     mv "${tmp_backend}" "${root_dest}/backend.hcl"
     mv "${tmp_tfvars}" "${root_dest}/crucible.auto.tfvars.json"
