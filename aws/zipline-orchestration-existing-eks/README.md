@@ -1,0 +1,87 @@
+# Zipline on an existing EKS cluster
+
+Use this Terraform root when you already operate EKS and the AWS services
+Zipline needs. Both the Kubernetes and Helm providers use the same explicitly
+selected kubeconfig context. The root calls the shared Zipline orchestration
+module to install the Helm release and its Kubernetes resources. The EKS
+cluster, networking, IAM, database, S3 buckets, and DNS stay under your
+management.
+
+## Before applying
+
+- Configure an EKS kubeconfig with an authentication method available to the
+  OpenTofu runner. The identity must be able to install the selected Kubernetes
+  resources, including cluster-scoped RBAC and CRDs. The runner needs access to
+  the cluster API and the chart repositories for enabled Helm releases.
+- Create the installation namespace and a Kubernetes Secret for the Postgres
+  credentials. The example expects `zipline-system/db-credentials` with
+  `username` and `password` keys. Provision the Zipline database named in
+  `orchestration.database`. The Polaris bootstrap uses the same Postgres
+  instance and creates its own database by default. Grant the configured user
+  the required database creation permissions or provision the Polaris database
+  yourself and configure `orchestration.values.polaris.database` accordingly.
+- Provide the artifact and warehouse buckets and a working storage class. The
+  example uses `gp3` for the History Server and Loki volumes.
+- Set up IAM for the Hub and compute workloads. Replace the example IRSA role
+  ARNs with roles that trust the EKS OIDC provider and the corresponding service
+  accounts. The Hub uses `zipline-system/orchestration-sa`. Spark uses
+  `spark-operator-spark` in each compute namespace. If you use Flink, configure
+  its `flink` account there too. Grant access to the buckets and any other AWS
+  services used by your jobs. The Polaris storage role must trust the
+  orchestration role to assume it with the configured external ID and grant
+  access to the catalog's S3 locations.
+- Review the add-on settings. The example uses pre-created database credentials,
+  so it skips External Secrets Operator and ExternalSecret resources. It also
+  skips cert-manager, Metrics Server, Flink Operator, and KubeRay. Supply the
+  operators you need or enable their releases in `orchestration.addons`. The
+  application chart still installs its bundled Spark Operator subchart.
+- For a private registry, mirror the images and configure overrides for enabled
+  workloads and add-ons. See the [workload image settings](../../modules/zipline-orchestration/README.md#override-workload-images).
+  The example does not configure an online store, so Fetcher is disabled.
+
+## Deploy
+
+From this directory, copy the example and replace the sample values:
+
+```shell
+cp terraform.tfvars.example terraform.tfvars
+```
+
+Set `kubeconfig_path` and `kubeconfig_context` to the intended cluster. Verify
+access using the same file and context:
+
+```shell
+kubectl --kubeconfig ~/.kube/config --context customer-eks get namespaces
+```
+
+Initialize, review the proposed Kubernetes and Helm changes, then apply:
+
+```shell
+tofu init
+tofu plan
+tofu apply
+```
+
+The example uses local state. Configure a dedicated remote backend before
+applying if you need shared state.
+
+With `orchestration.ingress.external_controller = true`, configure your
+controller, DNS, TLS, and access policy separately. Follow the [client-managed
+ingress route requirements](../../modules/zipline-orchestration/README.md#use-a-client-managed-ingress-controller).
+The ingress load balancer output is empty in this mode. Use the endpoint
+published by your controller for DNS.
+
+Inspect the namespace from `tofu output -raw namespace` and verify the Hub, UI,
+and Polaris pods are ready. Verify HTTPS through your controller and submit a
+test Spark job to check that compute identity and S3 access work.
+
+## Validate the example
+
+Run the mocked plan from this directory after `tofu init`:
+
+```shell
+tofu test -var-file=terraform.tfvars.example
+```
+
+The test uses mocked Kubernetes and Helm providers and does not connect to a
+cluster.
