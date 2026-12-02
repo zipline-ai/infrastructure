@@ -541,7 +541,7 @@ locals {
     [for e in local.ui_env_all : e if e.name == name][length([for e in local.ui_env_all : e if e.name == name]) - 1]
   ]
 
-  hub_env = concat(
+  hub_env_all = concat(
     local.hub.data_quality_metrics_dataset == "" ? [] : [
       {
         name  = "DATA_QUALITY_METRICS_DATASET"
@@ -552,6 +552,11 @@ locals {
     local.hub.env,
     try(local.orchestration.hub_env, []),
   )
+  # Same as ui_env: one entry per name, the last wins.
+  hub_env = [
+    for name in distinct([for e in local.hub_env_all : e.name]) :
+    [for e in local.hub_env_all : e if e.name == name][length([for e in local.hub_env_all : e if e.name == name]) - 1]
+  ]
 
   database_external_secret = {
     name = local.database_credentials_secret.name

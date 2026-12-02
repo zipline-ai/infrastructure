@@ -31,3 +31,35 @@ run "ui_env_names_are_unique_last_wins" {
     error_message = "orchestration.ui_env must win over the provider's LOG_PROVIDER."
   }
 }
+
+run "hub_env_names_are_unique_last_wins" {
+  command = plan
+  variables {
+    orchestration = {
+      deployment = {
+        customer_name   = "test"
+        artifact_prefix = "s3://test/artifacts"
+      }
+      database = { host = "postgres" }
+      secrets  = { external_secrets_enabled = false }
+      hub = {
+        env = [{ name = "DATABRICKS_CLIENT_ID", valueFrom = { secretKeyRef = { name = "databricks-sp-credentials", key = "client_id" } } }]
+      }
+    }
+    provider_context = {
+      hub_env = [
+        { name = "DATABRICKS_CLIENT_ID", value = "from-provider" },
+        { name = "EKS_CLUSTER_NAME", value = "test-eks" },
+      ]
+    }
+  }
+
+  assert {
+    condition     = length(local.hub_env) == length(distinct([for e in local.hub_env : e.name]))
+    error_message = "Hub env names must be unique, or Kubernetes cannot patch the Deployment when the list changes."
+  }
+  assert {
+    condition     = [for e in local.hub_env : e.valueFrom.secretKeyRef.name if e.name == "DATABRICKS_CLIENT_ID"] == ["databricks-sp-credentials"]
+    error_message = "orchestration.hub.env must win over the provider's entry of the same name."
+  }
+}
