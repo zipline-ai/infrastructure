@@ -40,6 +40,13 @@ namespace-provisioner permissions and shared compute ClusterRoles are managed
 externally. The namespace template remains installed in that mode; see the
 [chart's team namespace requirements](../../charts/zipline-orchestration/README.md#team-compute-namespaces).
 
+To keep the Hub from creating namespaces and RoleBindings at runtime, set
+`orchestration.compute.namespace_provisioning = false` and list every team's
+namespace in `orchestration.compute.namespaces`; the chart creates them at
+install. Syncing a team that has no namespace then fails. Set
+`orchestration.compute.cluster_watch = false` to remove the Hub's cluster-wide
+read of Spark, Flink and Ray jobs; it then reads each job in its namespace.
+
 ## Data Explorer
 
 Data Explorer is disabled by default. Add this field to the existing

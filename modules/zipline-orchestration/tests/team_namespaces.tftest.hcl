@@ -36,3 +36,19 @@ run "externally_managed_compute_rbac" {
     error_message = "Externally managed RBAC must remain supported without disabling the team namespace template."
   }
 }
+
+run "rbac_switches_reach_the_chart" {
+  command = plan
+  variables {
+    orchestration = merge(var.orchestration, {
+      compute = { namespace_provisioning = false, cluster_watch = false }
+    })
+  }
+  assert {
+    condition = (
+      yamldecode(helm_release.this.values[0]).compute.rbac.namespaceProvisioning == false &&
+      yamldecode(helm_release.this.values[0]).compute.rbac.clusterWatch == false
+    )
+    error_message = "compute.namespace_provisioning and compute.cluster_watch must reach the chart."
+  }
+}

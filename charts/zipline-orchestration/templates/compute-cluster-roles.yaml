@@ -58,7 +58,8 @@ rules:
   - apiGroups: [""]
     resources: ["pods", "pods/log"]
     verbs: ["get", "list", "watch"]
+  # The UI proxy reads engine services; the engines' own accounts create them.
   - apiGroups: [""]
-    resources: ["services", "configmaps", "persistentvolumeclaims"]
-    verbs: ["get", "list", "watch", "create", "update", "patch", "delete", "deletecollection"]
+    resources: ["services"]
+    verbs: ["get", "list"]
 {{- end }}

@@ -97,6 +97,12 @@ compute:
     # When false, provision compute ClusterRoles and Hub namespace-provisioner access externally.
     # The Hub still receives the namespace template and provisions synced teams.
     create: true
+    # Lets the Hub create the namespace, service accounts and RoleBindings for a team synced from
+    # teams.py. When false, create every team's namespace in compute.namespaces; syncing a team
+    # without one fails.
+    namespaceProvisioning: true
+    # Lets the Hub watch jobs in every namespace for status. When false it reads each job directly.
+    clusterWatch: true
   sparkDefaults:
     image: ziplineai/spark:nightly
     eventLogDir: ""

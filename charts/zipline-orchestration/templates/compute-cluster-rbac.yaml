@@ -1,4 +1,4 @@
-{{- if .Values.compute.rbac.create }}
+{{- if and .Values.compute.rbac.create .Values.compute.rbac.clusterWatch }}
 # Cluster-scope LIST/WATCH on the three job CRDs so KubernetesCrucibleJobStore's
 # `inAnyNamespace()` informers can sync at hub startup. The per-namespace
 # Role above grants CREATE/UPDATE/DELETE in the target job namespace; this

@@ -604,6 +604,8 @@ locals {
     flink_service_account  = "flink"
     spark_event_log_dir    = ""
     rbac_create            = true
+    namespace_provisioning = true
+    cluster_watch          = true
     image_prepull_enabled  = true
     image_prepull_images   = []
     history_server_options = []
@@ -775,7 +777,9 @@ locals {
         annotations = local.compute_service_account.annotations
       }
       rbac = {
-        create = local.compute.rbac_create
+        create                = local.compute.rbac_create
+        namespaceProvisioning = local.compute.namespace_provisioning
+        clusterWatch          = local.compute.cluster_watch
       }
       sparkDefaults           = local.compute_spark_defaults
       flinkDefaults           = local.compute_flink_defaults

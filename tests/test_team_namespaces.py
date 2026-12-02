@@ -11,6 +11,7 @@ import yaml
 CHART = Path(__file__).resolve().parents[1] / "charts/zipline-orchestration"
 TEMPLATE_NAME = "test-zipline-orchestration-compute-namespace-template"
 PROVISIONER_NAME = "test-zipline-orchestration-namespace-provisioner"
+WATCH_NAME = "test-zipline-orchestration-compute-cluster-watch"
 
 
 def render(compute=None):
@@ -94,6 +95,31 @@ class TeamNamespacesTest(unittest.TestCase):
             for verb in lifecycle | {"deletecollection"}:
                 with self.subTest(resource=name, verb=verb):
                     self.assertFalse(allows(role, group, name, verb))
+
+    def test_hub_does_not_write_engine_resources(self):
+        role = resource(render(), "ClusterRole", "test-zipline-orchestration-compute-submitter")
+        for name in ("services", "configmaps", "persistentvolumeclaims"):
+            for verb in ("create", "update", "patch", "delete", "deletecollection"):
+                with self.subTest(resource=name, verb=verb):
+                    self.assertFalse(allows(role, "", name, verb))
+        for verb in ("get", "list"):
+            with self.subTest(resource="services", verb=verb):
+                self.assertTrue(allows(role, "", "services", verb))
+
+    def test_namespace_provisioning_can_be_turned_off(self):
+        documents = render({"rbac": {"namespaceProvisioning": False}})
+        kinds = {(doc["kind"], doc["metadata"]["name"]) for doc in documents}
+        self.assertNotIn(("ClusterRole", PROVISIONER_NAME), kinds)
+        self.assertNotIn(("ClusterRoleBinding", PROVISIONER_NAME), kinds)
+        resource(documents, "RoleBinding", "zipline-compute-submitter-binding")
+        resource(documents, "ClusterRoleBinding", WATCH_NAME)
+
+    def test_cluster_wide_watch_can_be_turned_off(self):
+        documents = render({"rbac": {"clusterWatch": False}})
+        kinds = {(doc["kind"], doc["metadata"]["name"]) for doc in documents}
+        self.assertNotIn(("ClusterRole", WATCH_NAME), kinds)
+        self.assertNotIn(("ClusterRoleBinding", WATCH_NAME), kinds)
+        resource(documents, "ClusterRoleBinding", PROVISIONER_NAME)
 
     def test_engine_roles_keep_direct_workload_permissions(self):
         documents = render()
