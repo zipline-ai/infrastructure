@@ -123,6 +123,12 @@ With `compute.rbac.create: true` (the default), the chart grants the Hub
 namespace-provisioner access and installs the shared Spark driver, Flink
 JobManager, and compute submitter ClusterRoles.
 
+The Hub submits SparkApplication, FlinkDeployment, and RayJob objects and reads
+pods and pod logs. Its compute submitter role grants no pod mutations,
+`pods/exec`, Deployment access, or Job access. The engine operators and runtime
+service accounts create the underlying workloads; the Spark driver and Flink
+JobManager roles retain their workload permissions.
+
 With `compute.rbac.create: false`, the chart still mounts the complete template.
 Before syncing teams, provision those shared ClusterRoles and bind the
 namespace-provisioner permissions to the Hub service account externally. The
