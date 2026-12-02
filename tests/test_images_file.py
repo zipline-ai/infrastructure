@@ -10,7 +10,20 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 CHART = ROOT / "charts/zipline-orchestration"
-IMAGES = json.loads((ROOT / "images.json").read_text())
+FILE = json.loads((ROOT / "images.json").read_text())
+CLOUDS = [name for name in FILE if name not in ("description", "common")]
+
+
+def section(cloud):
+    """What the CLI reads for a cloud: `common` plus that cloud's section."""
+    merged = {"images": {}, "charts": {}}
+    for part in (FILE["common"], FILE[cloud]):
+        for kind in merged:
+            merged[kind].update(part.get(kind, {}))
+    return merged
+
+
+IMAGES = section("aws")
 
 # Rendered with Zipline images at an example release; the file templates their tags.
 RELEASE = "1.31.1"
@@ -66,7 +79,8 @@ class ImagesFileTest(unittest.TestCase):
                 self.assertEqual(rendered - listed(), set())
 
     def test_third_party_images_are_pinned_by_digest(self):
-        for name, entry in IMAGES["images"].items():
+        for name, entry in {**FILE["common"]["images"], **{
+                f"{cloud}/{n}": e for cloud in CLOUDS for n, e in FILE[cloud].get("images", {}).items()}}.items():
             if "/ziplineai/" in entry["source"]:
                 continue
             with self.subTest(image=name):
@@ -91,6 +105,13 @@ class ImagesFileTest(unittest.TestCase):
     def test_local_chart_version_matches(self):
         chart = yaml.safe_load((CHART / "Chart.yaml").read_text())
         self.assertEqual(chart["version"], IMAGES["charts"]["zipline-orchestration"]["version"])
+
+    def test_sections_do_not_repeat_names(self):
+        for cloud in CLOUDS:
+            for kind in ("images", "charts"):
+                with self.subTest(cloud=cloud, kind=kind):
+                    self.assertEqual(
+                        set(FILE["common"].get(kind, {})) & set(FILE[cloud].get(kind, {})), set())
 
     def test_every_entry_has_a_source(self):
         for name, entry in IMAGES["charts"].items():
