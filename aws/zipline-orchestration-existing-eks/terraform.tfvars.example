@@ -1,0 +1,126 @@
+kubeconfig_path    = "~/.kube/config"
+kubeconfig_context = "customer-eks"
+
+orchestration = {
+  deployment = {
+    customer_name   = "example"
+    artifact_prefix = "s3://example-zipline-artifacts"
+    zipline_version = "nightly"
+    deploy_fetcher  = false
+  }
+
+  install = {
+    namespace        = "zipline-system"
+    create_namespace = false
+  }
+
+  ingress = {
+    domain              = "zipline.example.com"
+    external_controller = true
+  }
+
+  database = {
+    host = "postgres.example.internal"
+    name = "execution_info"
+    credentials_secret = {
+      name         = "db-credentials"
+      username_key = "username"
+      password_key = "password"
+    }
+  }
+
+  secrets = {
+    external_secrets_enabled = false
+  }
+
+  addons = {
+    install_external_secrets_operator = false
+    install_cert_manager              = false
+    install_flink_operator            = false
+    install_kuberay_operator          = false
+    install_metrics_server            = false
+  }
+
+  runtime_env = [
+    { name = "AWS_REGION", value = "us-west-2" },
+    { name = "AWS_DEFAULT_REGION", value = "us-west-2" },
+  ]
+
+  hub = {
+    image          = "ziplineai/hub-aws"
+    verticle_class = "ai.chronon.hub.AWSOrchestrationVerticle,ai.chronon.hub.AWSWorkflowExecutionVerticle,ai.chronon.hub.cleanup.AWSCleanupVerticle"
+  }
+
+  eval = {
+    image = "ziplineai/eval-aws"
+  }
+
+  hub_env = [{
+    name = "OC_CREDENTIAL"
+    valueFrom = {
+      secretKeyRef = { name = "polaris-client-credentials", key = "OC_CREDENTIAL", optional = true }
+    }
+  }]
+
+  eval_env = [{
+    name = "OC_CREDENTIAL"
+    valueFrom = {
+      secretKeyRef = { name = "polaris-client-credentials", key = "OC_CREDENTIAL", optional = true }
+    }
+  }]
+
+  service_account = {
+    name = "orchestration-sa"
+    annotations = {
+      "eks.amazonaws.com/role-arn" = "arn:aws:iam::123456789012:role/zipline-orchestration"
+    }
+  }
+
+  compute = {
+    default_namespace   = "zipline-default"
+    namespaces          = [{ name = "zipline-default", team = "default" }]
+    spark_event_log_dir = "s3://example-zipline-warehouse/spark-events"
+    object_store = {
+      bucket = "example-zipline-warehouse"
+      region = "us-west-2"
+    }
+    service_account = {
+      annotations = {
+        "eks.amazonaws.com/role-arn" = "arn:aws:iam::123456789012:role/zipline-spark"
+      }
+    }
+    flink_defaults = {
+      serviceAccountAnnotations = {
+        "eks.amazonaws.com/role-arn" = "arn:aws:iam::123456789012:role/zipline-flink"
+      }
+    }
+  }
+
+  # Use an existing pull Secret if your app images require one.
+  image_pull_secret = { name = "" }
+
+  values = {
+    compute = {
+      historyServer = { persistence = { storageClass = "gp3" } }
+      loki          = { storage = { storageClass = "gp3" } }
+    }
+    polaris = {
+      bootstrap = {
+        rbac = {
+          catalog = {
+            defaultBaseLocation = "s3://example-zipline-warehouse/polaris/polaris_example/"
+            storage = {
+              type             = "S3"
+              allowedLocations = ["s3://example-zipline-warehouse/"]
+              config = {
+                region     = "us-west-2"
+                roleArn    = "arn:aws:iam::123456789012:role/zipline-polaris-storage"
+                externalId = "zipline:example:polaris-storage"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
