@@ -23,23 +23,49 @@
 {{- if and (eq (len $allowedLocations) 0) $catalogDefaultBaseLocation -}}
 {{- $allowedLocations = list $catalogDefaultBaseLocation -}}
 {{- end -}}
+{{- $bootstrapCredentialsSecretName := default "polaris-bootstrap-credentials" $polaris.bootstrap.credentialsSecret.name -}}
+{{- $bootstrapCredentialsSecretKey := default "credentials" $polaris.bootstrap.credentialsSecret.key -}}
+{{- $runtimeClient := default dict $polaris.bootstrap.runtimeClient -}}
+{{- $runtimeClientPrincipal := default "chronon" $runtimeClient.principal -}}
+{{- $runtimeClientCredentialsSecret := default dict $runtimeClient.credentialsSecret -}}
+{{- $runtimeClientCredentialsSecretName := default "polaris-client-credentials" $runtimeClientCredentialsSecret.name -}}
+{{- $runtimeClientCredentialsSecretKey := default "OC_CREDENTIAL" $runtimeClientCredentialsSecret.key -}}
+{{- $runtimeClientPrincipalRole := default "chronon-engine" $runtimeClient.principalRole -}}
 {{- $engineCatalogRole := $polaris.bootstrap.rbac.catalogRole -}}
 {{- /*
 Readers outside Crucible, resolved here so the bootstrap script receives one
 fully-defaulted list and a credential handed out for reading cannot be used to
-write. Both checks below are what enforces that, and they run at template time
+write. The checks below are what enforces that, and they run at template time
 so a mistake fails `helm template` and the terraform plan rather than appearing
-as a working write credential in a customer's hands:
-  - the engine's catalog role is rejected, since it holds CATALOG_MANAGE_CONTENT;
-  - privileges are allowlisted by suffix, not denylisted, so a privilege Polaris
-    adds in a later release is refused until someone has looked at it.
+as a working write credential in a customer's hands.
+
+Three ways a reader could reach write access, all refused:
+  - the engine's catalog role, which holds CATALOG_MANAGE_CONTENT;
+  - either engine principal role — service_admin or the runtime client's — since
+    a reader bound to one inherits every catalog role already bound to it, the
+    engine's included. Checking only the catalog role is not enough: the reader
+    gets its own read-only catalog role *in addition to* whatever that principal
+    role already carries;
+  - the runtime client's own principal (`chronon`), which is not a privilege
+    escalation but an outage: ensure_principal finds it already exists, fails to
+    find a credential in the reader's secret, and rotates the engine's
+    credential out from under Hub.
+Privileges are allowlisted by suffix rather than denylisted, so a privilege
+Polaris adds in a later release is refused until someone has looked at it.
 */ -}}
 {{- $externalReaders := list -}}
 {{- range $reader := default (list) $polaris.bootstrap.externalReaders -}}
 {{- $principal := required "polaris.bootstrap.externalReaders[].principal is required" $reader.principal -}}
 {{- $readerCatalogRole := default $principal $reader.catalogRole -}}
+{{- $readerPrincipalRole := default $principal $reader.principalRole -}}
 {{- if eq $readerCatalogRole $engineCatalogRole -}}
 {{- fail (printf "polaris external reader %q must not reuse the engine catalog role %q, which can write" $principal $engineCatalogRole) -}}
+{{- end -}}
+{{- if or (eq $readerPrincipalRole $polaris.bootstrap.rbac.principalRole) (eq $readerPrincipalRole $runtimeClientPrincipalRole) -}}
+{{- fail (printf "polaris external reader %q must not use the engine principal role %q, which already holds a catalog role that can write" $principal $readerPrincipalRole) -}}
+{{- end -}}
+{{- if eq $principal $runtimeClientPrincipal -}}
+{{- fail (printf "polaris external reader principal %q must not be the runtime client principal, whose credential Hub depends on" $principal) -}}
 {{- end -}}
 {{- $namespaces := default (list) $reader.namespaces -}}
 {{- $privileges := default (list) $reader.catalogGrants -}}
@@ -54,20 +80,13 @@ as a working write credential in a customer's hands:
 {{- $readerSecret := default dict $reader.credentialsSecret -}}
 {{- $externalReaders = append $externalReaders (dict
   "principal" $principal
-  "principalRole" (default $principal $reader.principalRole)
+  "principalRole" $readerPrincipalRole
   "catalogRole" $readerCatalogRole
   "catalogGrants" (default (list) $reader.catalogGrants)
   "namespaces" $namespaces
   "secretName" (default (printf "polaris-%s-credentials" $principal) $readerSecret.name)
   "secretKey" (default "CREDENTIAL" $readerSecret.key)) -}}
 {{- end -}}
-{{- $bootstrapCredentialsSecretName := default "polaris-bootstrap-credentials" $polaris.bootstrap.credentialsSecret.name -}}
-{{- $bootstrapCredentialsSecretKey := default "credentials" $polaris.bootstrap.credentialsSecret.key -}}
-{{- $runtimeClient := default dict $polaris.bootstrap.runtimeClient -}}
-{{- $runtimeClientPrincipal := default "chronon" $runtimeClient.principal -}}
-{{- $runtimeClientCredentialsSecret := default dict $runtimeClient.credentialsSecret -}}
-{{- $runtimeClientCredentialsSecretName := default "polaris-client-credentials" $runtimeClientCredentialsSecret.name -}}
-{{- $runtimeClientCredentialsSecretKey := default "OC_CREDENTIAL" $runtimeClientCredentialsSecret.key -}}
 {{- $polarisDatabaseCredentialsSecret := default dict $polaris.database.credentialsSecret -}}
 {{- $polarisDatabaseCredentialsSecretName := default (include "zipline-orchestration.databaseCredentialsSecretName" .) (index $polarisDatabaseCredentialsSecret "name") -}}
 {{- $polarisDatabaseCredentialsUsernameKey := default (include "zipline-orchestration.databaseCredentialsUsernameKey" .) (index $polarisDatabaseCredentialsSecret "usernameKey") -}}
@@ -393,7 +412,7 @@ spec:
             - name: POLARIS_RUNTIME_CLIENT_PRINCIPAL
               value: {{ $runtimeClientPrincipal | quote }}
             - name: POLARIS_RUNTIME_CLIENT_PRINCIPAL_ROLE
-              value: {{ default "chronon-engine" $runtimeClient.principalRole | quote }}
+              value: {{ $runtimeClientPrincipalRole | quote }}
             - name: POLARIS_RUNTIME_CLIENT_CATALOG_ROLE
               value: {{ default $polaris.bootstrap.rbac.catalogRole $runtimeClient.catalogRole | quote }}
             - name: POLARIS_RUNTIME_CLIENT_SECRET_NAME

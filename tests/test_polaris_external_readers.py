@@ -15,7 +15,7 @@ READER = {
 }
 
 
-def render(readers):
+def render(readers, extra=()):
     command = [
         "helm", "template", "test", str(CHART),
         "--set", "global.customer_name=test",
@@ -27,7 +27,7 @@ def render(readers):
     ]
     if readers is not None:
         command += ["--set-json", f"polaris.bootstrap.externalReaders={json.dumps(readers)}"]
-    return subprocess.run(command, capture_output=True, text=True)
+    return subprocess.run(command + list(extra), capture_output=True, text=True)
 
 
 def reader_env(rendered):
@@ -75,6 +75,30 @@ class PolarisExternalReadersTest(unittest.TestCase):
         result = render([dict(READER, catalogRole="polaris-engine")])
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("must not reuse the engine catalog role", result.stderr)
+
+    def test_engine_principal_roles_are_refused(self):
+        # A reader bound to an engine principal role inherits every catalog role
+        # already bound to it, so guarding only the catalog role is not enough.
+        for role in ("service_admin", "chronon-engine"):
+            with self.subTest(principalRole=role):
+                result = render([dict(READER, principalRole=role)])
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("must not use the engine principal role", result.stderr)
+
+    def test_runtime_client_principal_is_refused(self):
+        # Reusing `chronon` would rotate the engine's credential out from under Hub.
+        result = render([dict(READER, principal="chronon")])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must not be the runtime client principal", result.stderr)
+
+    def test_guards_follow_configured_engine_role_names(self):
+        # The guards must track the configured names, not the chart defaults.
+        result = render(
+            [dict(READER, principalRole="custom-engine-role")],
+            extra=["--set", "polaris.bootstrap.runtimeClient.principalRole=custom-engine-role"],
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must not use the engine principal role", result.stderr)
 
     def test_write_privileges_are_refused(self):
         for reader in (

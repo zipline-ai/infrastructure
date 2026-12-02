@@ -709,10 +709,23 @@ kubectl -n zipline-system get secret polaris-coinbase-reader-credentials \
 ```
 
 Only read privileges are accepted — `helm template` and therefore
-`terraform plan` fail on a write privilege or on reuse of the engine's catalog
-role, so a credential issued for reading cannot be used to write. Grants are
-catalog-wide unless `namespaces` narrows them; a namespace listed there must
+`terraform plan` fail on a write privilege, on reuse of the engine's catalog
+role, on either engine principal role, or on the runtime client's own
+principal. So a credential issued for reading cannot be used to write. Grants
+are catalog-wide unless `namespaces` narrows them; a namespace listed there must
 already exist, since readers do not create namespaces.
+
+Grants are added and never revoked. Narrowing a reader's lists, or removing the
+reader from the tfvars entirely, does not take access away: the existing grants
+stay on the catalog role and the principal's credential keeps working. To
+actually revoke, delete the principal (and its catalog role) in Polaris:
+
+```bash
+kubectl -n zipline-system port-forward svc/polaris-service 8181:8181   # separate shell
+# with a root token from polaris-bootstrap-credentials:
+curl -X DELETE "$POLARIS/api/management/v1/principals/coinbase-reader"
+curl -X DELETE "$POLARIS/api/management/v1/catalogs/$CATALOG/catalog-roles/coinbase-reader"
+```
 
 Verify from a host outside the cluster, with no AWS credentials in the
 environment:
