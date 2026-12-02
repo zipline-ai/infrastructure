@@ -22,7 +22,7 @@ also delete its custom resources.
 
 Perform the migration during a maintenance window. Use Helm 3.17 or newer so
 `helm upgrade --install --take-ownership` is available. Run the commands against
-the intended cluster context. The versions below match this module's defaults;
+the intended cluster context. The versions below match `images.json`;
 if an installed release uses another version, retain that version during the
 move and upgrade it separately.
 

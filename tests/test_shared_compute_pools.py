@@ -64,6 +64,8 @@ def evaluate(teams=("default",), karpenter=None):
         (fixture / "main.tf").write_text(declarations + '''
 locals {
   karpenter = merge({ enabled = true }, try(var.aws.karpenter, {}))
+  registry            = ""
+  registry_image_refs = {}
   provider_compute = {
 ''' + provider_compute + '''
   compute_defaults = {

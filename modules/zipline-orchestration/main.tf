@@ -108,11 +108,61 @@ locals {
   }
   install = merge(local.install_defaults, try(local.orchestration.install, {}))
 
+  images_file = jsondecode(file("${path.module}/../../images.json"))
+  registry    = trimsuffix(trimspace(try(local.orchestration_input.registry, "")), "/")
+  # Same layout `zipline admin install --images-file` writes: images under their
+  # source path without the source host, charts under charts/<name>.
+  registry_images = {
+    for name, image in local.images_file.common.images : name => {
+      path       = regex("^[^/]+/(.+)$", image.source)[0]
+      repository = "${local.registry}/${regex("^[^/]+/(.+)$", image.source)[0]}"
+      tag        = replace(image.tag, "{release}", try(local.deployment.zipline_version, "latest"))
+      digest     = try(image.digest, "")
+    }
+  }
+  registry_image_refs = { for name, image in local.registry_images : name => "${image.repository}:${image.tag}" }
+  registry_chart_values = {
+    orchestration = {
+      setHubBaseUrl = { image = local.registry_image_refs["hub-url-job"] }
+    }
+    compute = {
+      warmPool     = { image = local.registry_image_refs["pause"] }
+      imagePrepull = { pauseImage = local.registry_image_refs["pause"] }
+      loki         = { image = local.registry_image_refs["loki"] }
+    }
+    costExport = { kubectlImage = local.registry_image_refs["hub-url-job"] }
+    starrocks  = { mysqlImage = local.registry_image_refs["starrocks-catalog-init"] }
+    alloy      = { image = local.registry_image_refs["alloy"] }
+    polaris = {
+      image    = { repository = local.registry_images["polaris"].repository, tag = local.registry_images["polaris"].tag }
+      database = { initImage = local.registry_image_refs["polaris-db-init"] }
+      bootstrap = {
+        image = { repository = local.registry_images["polaris-admin-tool"].repository, tag = local.registry_images["polaris-admin-tool"].tag }
+        rbac  = { image = { repository = local.registry_images["polaris-rbac"].repository, tag = local.registry_images["polaris-rbac"].tag } }
+      }
+    }
+    "ingress-nginx-ui" = {
+      controller = {
+        image = {
+          registry = local.registry
+          image    = local.registry_images["ingress-nginx"].path
+          tag      = local.registry_images["ingress-nginx"].tag
+          digest   = local.registry_images["ingress-nginx"].digest
+        }
+      }
+    }
+    "spark-operator" = {
+      image = { registry = local.registry, repository = local.registry_images["spark-operator"].path, tag = local.registry_images["spark-operator"].tag }
+    }
+    "kube-state-metrics" = {
+      image = { registry = local.registry, repository = local.registry_images["kube-state-metrics"].path, tag = local.registry_images["kube-state-metrics"].tag }
+    }
+  }
+
   data_explorer_enabled = try(local.orchestration.data_explorer.enabled, false)
   starrocks_input       = try(local.orchestration.values.starrocks, {})
   starrocks_defaults = {
-    chartVersion = "1.11.7"
-    clusterName  = "starrocks"
+    clusterName = "starrocks"
     feImage = {
       repository = "starrocks/fe-ubuntu"
       tag        = "4.1.3"
@@ -184,16 +234,28 @@ locals {
     nodeSelector   = {}
     tolerations    = []
   }
-  # Resolve the chart version separately from values that depend on cloud resources.
-  starrocks_chart_version = try(contains(keys(local.provider_context), "values"), false) ? (
-    try(local.provider_context.values.starrocks.chartVersion, local.starrocks_defaults.chartVersion)
-    ) : (
-    try(local.orchestration_input.values.starrocks.chartVersion, local.starrocks_defaults.chartVersion)
-  )
+  starrocks_chart = local.images_file.common.charts["kube-starrocks"]
+  starrocks_chart_source = local.registry != "" ? {
+    repository = "oci://${local.registry}/charts"
+    chart      = "kube-starrocks"
+    } : {
+    repository = null
+    chart      = replace(local.starrocks_chart.url, "{version}", local.starrocks_chart.version)
+  }
 
   starrocks = merge(local.starrocks_defaults, local.starrocks_input, {
-    feImage       = merge(local.starrocks_defaults.feImage, try(local.starrocks_input.feImage, {}), try(local.orchestration.starrocks.feImage, {}))
-    cnImage       = merge(local.starrocks_defaults.cnImage, try(local.starrocks_input.cnImage, {}), try(local.orchestration.starrocks.cnImage, {}))
+    feImage = merge(
+      local.starrocks_defaults.feImage,
+      { for key, value in { repository = local.registry_images["starrocks-fe"].repository } : key => value if local.registry != "" },
+      try(local.starrocks_input.feImage, {}),
+      try(local.orchestration.starrocks.feImage, {}),
+    )
+    cnImage = merge(
+      local.starrocks_defaults.cnImage,
+      { for key, value in { repository = local.registry_images["starrocks-cn"].repository } : key => value if local.registry != "" },
+      try(local.starrocks_input.cnImage, {}),
+      try(local.orchestration.starrocks.cnImage, {}),
+    )
     ports         = merge(local.starrocks_defaults.ports, try(local.starrocks_input.ports, {}))
     persistence   = merge(local.starrocks_defaults.persistence, try(local.starrocks_input.persistence, {}))
     feResources   = merge(local.starrocks_defaults.feResources, try(local.starrocks_input.feResources, {}))
@@ -202,6 +264,10 @@ locals {
     feConfig      = merge(local.starrocks_defaults.feConfig, try(local.starrocks_input.feConfig, {}))
     podLabels     = merge(local.starrocks_defaults.podLabels, try(local.starrocks_input.podLabels, {}))
   })
+  starrocks_operator_image = {
+    for key, value in { image = { repository = local.registry_images["starrocks-operator"].repository, tag = local.registry_images["starrocks-operator"].tag } } :
+    key => value if local.registry != ""
+  }
 
   starrocks_component_affinity = {
     podAntiAffinity = {
@@ -607,8 +673,8 @@ locals {
     image_prepull_enabled  = true
     image_prepull_images   = []
     history_server_options = []
-    spark_image            = "ziplineai/spark:nightly"
-    flink_image            = "ziplineai/flink:1.20.3-spark4"
+    spark_image            = local.registry != "" ? local.registry_image_refs["spark"] : "ziplineai/spark:nightly"
+    flink_image            = local.registry != "" ? local.registry_image_refs["flink"] : "ziplineai/flink:1.20.3-spark4"
     history_server_image   = ""
     spark_defaults         = {}
     flink_defaults         = {}
@@ -865,12 +931,12 @@ locals {
         env            = local.hub_env
       }
       ui = {
-        image  = try(local.orchestration.ui.image, "ziplineai/web-ui")
+        image  = try(local.orchestration.ui.image, local.registry != "" ? local.registry_images["ui"].repository : "ziplineai/web-ui")
         origin = local.ui.origin
         env    = local.ui_env
       }
       fetcher = {
-        image = try(local.orchestration.fetcher.image, "ziplineai/chronon-fetcher")
+        image = try(local.orchestration.fetcher.image, local.registry != "" ? local.registry_images["fetcher"].repository : "ziplineai/chronon-fetcher")
         env = concat(
           try(local.orchestration.provider_fetcher_env, []),
           try(local.orchestration.fetcher_env, []),
@@ -913,6 +979,11 @@ resource "terraform_data" "configuration_validation" {
     precondition {
       condition     = !strcontains(local.compute_object_store_bucket, "://")
       error_message = "orchestration.compute.object_store.bucket must be a bucket/container name only, not a URI."
+    }
+
+    precondition {
+      condition     = try(local.orchestration.values.starrocks.chartVersion, null) == null
+      error_message = "orchestration.values.starrocks.chartVersion was removed. Change the kube-starrocks version in images.json instead."
     }
 
     precondition {
@@ -990,6 +1061,7 @@ module "addons" {
   source = "../zipline-kubernetes-addons"
 
   namespace                         = local.install.namespace
+  registry                          = local.registry
   install_external_secrets_operator = local.addons.install_external_secrets_operator
   external_secrets_operator_values  = local.addons.external_secrets_operator_values
   install_cert_manager              = local.addons.install_cert_manager
@@ -1017,9 +1089,9 @@ resource "helm_release" "starrocks" {
   count = local.data_explorer_enabled ? 1 : 0
 
   name       = local.starrocks.clusterName
-  repository = "https://starrocks.github.io/starrocks-kubernetes-operator"
-  chart      = "kube-starrocks"
-  version    = local.starrocks_chart_version
+  repository = local.starrocks_chart_source.repository
+  chart      = local.starrocks_chart_source.chart
+  version    = local.starrocks_chart.version
   namespace  = local.install.namespace
 
   wait            = local.install.helm_wait
@@ -1029,7 +1101,7 @@ resource "helm_release" "starrocks" {
 
   values = [yamlencode({
     operator = {
-      starrocksOperator = {
+      starrocksOperator = merge(local.starrocks_operator_image, {
         namespaceOverride = local.install.namespace
         watchNamespace    = local.install.namespace
         nodeSelector      = local.starrocks.nodeSelector
@@ -1041,7 +1113,7 @@ resource "helm_release" "starrocks" {
           capabilities             = { drop = ["ALL"] }
           seccompProfile           = { type = "RuntimeDefault" }
         }
-      }
+      })
     }
     starrocks = {
       nameOverride = local.starrocks.clusterName
@@ -1108,6 +1180,8 @@ resource "helm_release" "this" {
 
   values = concat(
     [yamlencode(local.common_values)],
+    # Before caller values so explicitly set images still win.
+    local.registry == "" ? [] : [yamlencode(local.registry_chart_values)],
     [yamlencode(try(local.orchestration.values, {}))],
     [for value in try(local.orchestration.extra_values, []) : yamlencode(value)],
     try(local.orchestration.extra_values_yaml, []),

@@ -117,7 +117,6 @@ locals {
     enabled            = true
     namespace          = "kube-system"
     release_name       = "karpenter"
-    version            = "1.13.0"
     enable_zonal_shift = false
     values             = {}
     # Overrides only. The real EC2NodeClass defaults — AMI, encrypted gp3+KMS
@@ -469,6 +468,7 @@ locals {
         { name = "DATABRICKS_CREDENTIAL_VAULT_URI", value = data.aws_secretsmanager_secret.databricks["credential"].arn },
       ],
       [local.polaris_credential_env],
+      local.registry == "" ? [] : [{ name = "CRUCIBLE_FLINK_JAR_DOWNLOAD_IMAGE", value = local.registry_image_refs["flink-jar-download"] }],
     )
     # Eval reads Databricks credentials from its own env for UC schema lookups and resolves
     # the secret's vault ref itself (orchestration IRSA already grants read on it).
@@ -504,8 +504,8 @@ locals {
     "-Dspark.hadoop.fs.s3a.connection.maximum=200",
     "-Dspark.hadoop.fs.s3a.threads.max=50",
   ]
-  hub_image                   = try(var.orchestration.hub.image, "ziplineai/hub-aws")
-  eval_image                  = try(var.orchestration.eval.image, "ziplineai/eval-aws")
+  hub_image                   = try(var.orchestration.hub.image, local.registry != "" ? local.registry_images["hub"].repository : "ziplineai/hub-aws")
+  eval_image                  = try(var.orchestration.eval.image, local.registry != "" ? local.registry_images["eval"].repository : "ziplineai/eval-aws")
   hub_verticle_class          = "ai.chronon.hub.AWSOrchestrationVerticle,ai.chronon.hub.AWSWorkflowExecutionVerticle,ai.chronon.hub.cleanup.AWSCleanupVerticle"
   polaris_base_location       = "s3://${local.cloud_args.warehouse_bucket}/polaris/polaris_${local.deployment.customer_name}/"
   polaris_client_secret_name  = "polaris-client-credentials"
@@ -731,4 +731,30 @@ locals {
       ]
     }
   }
+}
+
+locals {
+  images_file = jsondecode(file("${path.module}/../../images.json"))
+  aws_charts  = local.images_file.aws.charts
+  registry    = trimsuffix(trimspace(try(var.orchestration.registry, "")), "/")
+  # Same layout `zipline admin install --images-file` writes: images under their
+  # source path without the source host, charts under charts/<name>.
+  registry_images = {
+    for name, image in local.images_file.aws.images : name => {
+      repository = "${local.registry}/${regex("^[^/]+/(.+)$", image.source)[0]}"
+      tag        = image.tag
+      digest     = try(image.digest, "")
+    }
+  }
+  registry_image_refs = { for name, image in local.registry_images : name => "${image.repository}:${image.tag}" }
+  chart_sources = {
+    for name, chart in local.aws_charts : name => (
+      local.registry != "" ? { repository = "oci://${local.registry}/charts", chart = name } :
+      startswith(chart.url, "oci://") ? { repository = regex("^(.*)/[^/]+$", chart.url)[0], chart = regex("[^/]+$", chart.url) } :
+      { repository = null, chart = replace(chart.url, "{version}", chart.version) }
+    )
+  }
+
+  registry_host = split("/", local.registry)[0]
+  registry_ecr  = regexall("^([0-9]{12})\\.dkr\\.ecr\\.([a-z0-9-]+)\\.amazonaws\\.com$", local.registry_host)
 }
