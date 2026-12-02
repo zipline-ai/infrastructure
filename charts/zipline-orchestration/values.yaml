@@ -302,6 +302,45 @@ polaris:
       credentialsSecret:
         name: "polaris-client-credentials"
         key: "OC_CREDENTIAL"
+    # Principals for systems *outside* Crucible that read Iceberg through the
+    # published catalog (`/services/catalog`) — a customer's own training
+    # platform, for example. Same mechanism as runtimeClient, with one
+    # difference that is the whole point: each reader gets its own catalog role
+    # carrying only read grants, so a credential handed out for reading cannot
+    # write to the warehouse. `catalogRole` therefore must not be the engine's.
+    #
+    # No cloud identity is involved. Polaris vends storage credentials from the
+    # catalog's own storage role, bounded by storage.allowedLocations, so the
+    # reader authenticates to Polaris and never to S3/GCS directly. The
+    # client_id:client_secret lands in its own Kubernetes Secret, which is also
+    # the only copy — Polaris returns a principal's secret once.
+    #
+    # Grants are added, never removed. Taking a privilege out of the lists below
+    # does not revoke it: the bootstrap reconciles toward the grants it is given
+    # and leaves anything already attached to the catalog role in place. This is
+    # how the engine's own grants have always been applied, but it matters more
+    # here, because narrowing a reader is a security action and will not take
+    # effect on its own. To actually reduce a reader's access, delete its
+    # catalog role in Polaris and let the bootstrap recreate it, or revoke the
+    # grant directly. Removing a reader from this list likewise leaves its
+    # principal and credential valid — delete the principal to revoke access.
+    externalReaders: []
+      # - principal: "coinbase-reader"
+      #   principalRole: "coinbase-reader"
+      #   catalogRole: "coinbase-reader"
+      #   # Catalog-wide read. Drop to namespaces: below to scope it narrower.
+      #   catalogGrants:
+      #     - TABLE_READ_DATA
+      #     - TABLE_READ_PROPERTIES
+      #     - TABLE_LIST
+      #     - NAMESPACE_READ_PROPERTIES
+      #     - NAMESPACE_LIST
+      #   namespaces:
+      #     - name: "default"
+      #       grants: [TABLE_READ_DATA, TABLE_LIST]
+      #   credentialsSecret:
+      #     name: "polaris-coinbase-reader-credentials"
+      #     key: "CREDENTIAL"
   extraConfig: {}
   extraEnv: []
   nodeSelector: {}
