@@ -58,7 +58,7 @@ run "registry_rewrites_charts_and_images" {
     error_message = "Zipline images must come from the registry at the deployed release."
   }
   assert {
-    condition     = yamldecode(helm_release.this.values[1]).starrocks.mysqlImage == "registry.example.com/zipline/library/mysql:8.0"
+    condition     = yamldecode(helm_release.this.values[1]).starrocks.mysqlImage == "registry.example.com/zipline/library/mysql:8.0" && yamldecode(helm_release.this.values[0]).compute.warmPool.image == "registry.example.com/zipline/pause:3.9"
     error_message = "Docker Hub official images keep their library/ path, as the copy CLI writes them."
   }
   assert {
@@ -71,8 +71,12 @@ run "explicit_images_override_registry" {
   command = plan
   variables {
     orchestration = merge(var.orchestration, {
-      registry  = "registry.example.com/zipline"
-      compute   = { spark_image = "custom/spark:1" }
+      registry = "registry.example.com/zipline"
+      compute = {
+        spark_image             = "custom/spark:1"
+        warm_pool               = { image = "custom/pause:1" }
+        image_prepull_overrides = { pauseImage = "custom/pause:2" }
+      }
       starrocks = { feImage = { repository = "custom/fe" } }
       values = {
         starrocks = { feConfig = { run_mode = "shared_data" }, mysqlImage = "custom/mysql:9" }
@@ -87,6 +91,15 @@ run "explicit_images_override_registry" {
   assert {
     condition     = yamldecode(helm_release.this.values[0]).compute.sparkDefaults.image == "custom/spark:1"
     error_message = "An explicit compute.spark_image must win over the registry."
+  }
+  assert {
+    condition = (
+      yamldecode(helm_release.this.values[0]).compute.warmPool.image == "custom/pause:1" &&
+      yamldecode(helm_release.this.values[0]).compute.imagePrepull.pauseImage == "custom/pause:2" &&
+      !can(yamldecode(helm_release.this.values[1]).compute.warmPool) &&
+      !can(yamldecode(helm_release.this.values[1]).compute.imagePrepull)
+    )
+    error_message = "Explicit compute.warm_pool.image and image_prepull_overrides.pauseImage must win over the registry."
   }
   assert {
     condition = (

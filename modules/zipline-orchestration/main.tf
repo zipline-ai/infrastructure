@@ -126,9 +126,7 @@ locals {
       setHubBaseUrl = { image = local.registry_image_refs["hub-url-job"] }
     }
     compute = {
-      warmPool     = { image = local.registry_image_refs["pause"] }
-      imagePrepull = { pauseImage = local.registry_image_refs["pause"] }
-      loki         = { image = local.registry_image_refs["loki"] }
+      loki = { image = local.registry_image_refs["loki"] }
     }
     costExport = { kubectlImage = local.registry_image_refs["hub-url-job"] }
     starrocks  = { mysqlImage = local.registry_image_refs["starrocks-catalog-init"] }
@@ -748,6 +746,7 @@ locals {
       enabled = local.compute.image_prepull_enabled
       images  = local.compute.image_prepull_images
     },
+    { for key, value in { pauseImage = local.registry_image_refs["pause"] } : key => value if local.registry != "" },
     local.compute.image_prepull_overrides,
   )
   # Crucible warm pool pause pods + compute priority classes.
@@ -760,6 +759,7 @@ locals {
       priorityClassName = "zipline-spark-pause"
       annotations       = { "karpenter.sh/do-not-disrupt" = "true" }
     },
+    { for key, value in { image = local.registry_image_refs["pause"] } : key => value if local.registry != "" },
     try(local.compute.warm_pool, {}),
     {
       resources = merge(
