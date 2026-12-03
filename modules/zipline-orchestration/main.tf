@@ -965,6 +965,12 @@ locals {
         )
       }
     }
+
+    polaris = {
+      tokenBroker = {
+        secretName = kubernetes_secret_v1.polaris_token_broker.metadata[0].name
+      }
+    }
   }
 }
 
@@ -1067,6 +1073,27 @@ resource "kubernetes_secret_v1" "docker_hub_creds" {
         }
       }
     })
+  }
+
+  depends_on = [kubernetes_namespace_v1.this]
+}
+
+# Polaris signs OAuth tokens with a shared RSA key pair so all replicas and
+# restarts validate previously issued tokens. The private key lives in Terraform state.
+resource "tls_private_key" "polaris_token_broker" {
+  algorithm = "RSA"
+  rsa_bits  = 4096
+}
+
+resource "kubernetes_secret_v1" "polaris_token_broker" {
+  metadata {
+    name      = "polaris-token-broker"
+    namespace = local.install.namespace
+  }
+
+  data = {
+    "private.pem" = tls_private_key.polaris_token_broker.private_key_pem_pkcs8
+    "public.pem"  = tls_private_key.polaris_token_broker.public_key_pem
   }
 
   depends_on = [kubernetes_namespace_v1.this]
@@ -1223,6 +1250,7 @@ resource "helm_release" "this" {
     terraform_data.configuration_validation,
     kubernetes_namespace_v1.this,
     kubernetes_secret_v1.docker_hub_creds,
+    kubernetes_secret_v1.polaris_token_broker,
     module.addons,
     kubernetes_service_account_v1.secret_store,
     helm_release.starrocks,

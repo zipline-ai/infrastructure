@@ -520,7 +520,7 @@ External Secrets Operator.
 | `gcp.database_name` | `execution_info` | PostgreSQL database name. |
 | `gcp.database_username` | `locker_user` | Database user; password is generated automatically. |
 | `gcp.database_version` | `POSTGRES_16` | PostgreSQL version. |
-| `gcp.cloudsql_tier` | `db-custom-2-4096` | Instance CPU and memory tier. |
+| `gcp.cloudsql_tier` | `db-custom-4-16384` | Instance CPU and memory tier. |
 | `gcp.cloudsql_availability_type` | `REGIONAL` | Availability configuration. |
 | `gcp.cloudsql_edition` | `ENTERPRISE` | Cloud SQL edition. |
 | `gcp.cloudsql_disk_size` | `20` | Initial SSD size in GB. |
