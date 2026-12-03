@@ -47,7 +47,7 @@ locals {
     database_name                       = "execution_info"
     database_username                   = "locker_user"
     database_version                    = "POSTGRES_16"
-    cloudsql_tier                       = "db-custom-2-4096"
+    cloudsql_tier                       = "db-custom-4-16384"
     cloudsql_availability_type          = "REGIONAL"
     cloudsql_edition                    = "ENTERPRISE"
     cloudsql_disk_size                  = 20

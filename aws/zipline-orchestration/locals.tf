@@ -36,7 +36,7 @@ locals {
     encryption_kms_key_arns              = {}
     database_name                        = "execution_info"
     database_username                    = "locker_user"
-    database_instance_class              = "db.t3.medium"
+    database_instance_class              = "db.m7g.large"
     database_allocated_storage           = 20
     database_multi_az                    = true
     database_publicly_accessible         = false

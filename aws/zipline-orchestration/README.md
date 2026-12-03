@@ -505,7 +505,7 @@ for the environment.
 | --- | --- | --- |
 | `aws.database_name` | `execution_info` | Zipline should use a different database name. |
 | `aws.database_username` | `locker_user` | Zipline should use a different database username. |
-| `aws.database_instance_class` | `db.t3.medium` | RDS needs more or less capacity. |
+| `aws.database_instance_class` | `db.m7g.large` | RDS needs more or less capacity. Avoid burstable (t3/t4g) classes: Polaris and the hub share this instance, and CPU credits run out under sustained catalog load. |
 | `aws.database_allocated_storage` | `20` | RDS needs a different initial storage size in GB. |
 | `aws.database_multi_az` | `true` | You want to disable or explicitly set Multi-AZ. |
 | `aws.database_publicly_accessible` | `false` | The RDS instance must be publicly accessible. |
