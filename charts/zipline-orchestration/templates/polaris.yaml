@@ -637,6 +637,85 @@ spec:
                               retry_conflict=True,
                           )
 
+              def grants_url_for(role_catalog_name, role_name):
+                  return (
+                      f"{management_api_url}/catalogs/{quote_path(role_catalog_name)}"
+                      f"/catalog-roles/{quote_path(role_name)}/grants"
+                  )
+
+              def grant_key(grant):
+                  """Stable identity for a grant, so current and desired can be compared.
+
+                  Polaris echoes namespace grants with the namespace as a list, which is not
+                  hashable, and omits the key entirely for catalog-level grants.
+                  """
+                  namespace = grant.get("namespace") or []
+                  if not isinstance(namespace, list):
+                      namespace = [str(namespace)]
+                  return (
+                      str(grant.get("type") or ""),
+                      str(grant.get("privilege") or ""),
+                      ".".join(str(part) for part in namespace),
+                  )
+
+              def desired_grants(role_catalog_grants, role_namespaces):
+                  desired = [{"type": "catalog", "privilege": p} for p in role_catalog_grants]
+                  for namespace in role_namespaces:
+                      namespace_name = namespace.get("name")
+                      if not namespace_name:
+                          continue
+                      parts = namespace_parts(namespace_name)
+                      for privilege in namespace.get("grants", []):
+                          desired.append({"type": "namespace", "namespace": parts, "privilege": privilege})
+                  return desired
+
+              def revoke_grant(grants_url, grant):
+                  """Remove one grant from a catalog role, then confirm it is gone.
+
+                  Polaris spells revocation as a POST to the same collection a PUT adds to.
+                  Get that wrong and the "revoke" silently re-adds the grant and reports
+                  success, which on a security action is the worst available outcome — so the
+                  read-back below is what turns a wrong verb into a loud failure rather than a
+                  reader that quietly keeps access somebody intended to remove.
+                  """
+                  errors = []
+                  for method in ("POST", "DELETE"):
+                      ok_status, status, _, error = try_http_json(
+                          method, grants_url, token=token, body={"grant": grant}, ok=(200, 201, 204)
+                      )
+                      if not ok_status:
+                          errors.append(f"{method} -> {status}: {error}")
+                          continue
+                      _, payload = http_json("GET", grants_url, token=token, ok=(200,), retry_not_found=True)
+                      remaining = {grant_key(g) for g in ((payload or {}).get("grants") or [])}
+                      if grant_key(grant) not in remaining:
+                          return
+                      errors.append(f"{method} reported success but the grant is still attached")
+                  raise RuntimeError(f"Failed to revoke {grant} from {grants_url}: {'; '.join(errors)}")
+
+              def reconcile_grants(role_catalog_name, role_name, role_catalog_grants, role_namespaces):
+                  """Leave a reader's catalog role holding exactly the grants its conf asks for.
+
+                  Readers reconcile where the engine only accumulates, and the asymmetry is
+                  deliberate. Narrowing a reader is a security action: a privilege taken out of
+                  the conf has to actually go away, or the conf stops describing the access that
+                  exists. The engine's role is left add-only because nothing narrows it, and
+                  because revoking there could reach grants the chart never granted.
+                  """
+                  apply_grants(
+                      role_catalog_name, role_name, role_catalog_grants, role_namespaces,
+                      create_namespaces=False,
+                  )
+                  grants_url = grants_url_for(role_catalog_name, role_name)
+                  status, payload = http_json("GET", grants_url, token=token, ok=(200,), retry_not_found=True)
+                  if status == 404:
+                      return
+                  wanted = {grant_key(g) for g in desired_grants(role_catalog_grants, role_namespaces)}
+                  for grant in (payload or {}).get("grants") or []:
+                      if grant_key(grant) not in wanted:
+                          revoke_grant(grants_url, grant)
+                          print(f"Revoked {grant.get('privilege')} from catalog role {role_name}")
+
               def grant_catalog_role_to_principal_role(role_name, role_catalog_name, role_catalog_role):
                   http_json(
                       "PUT",
@@ -976,12 +1055,11 @@ spec:
                   reader_principal = reader["principal"]
                   reader_catalog_role = reader["catalogRole"]
                   ensure_catalog_role(catalog_name, reader_catalog_role)
-                  apply_grants(
+                  reconcile_grants(
                       catalog_name,
                       reader_catalog_role,
                       reader["catalogGrants"],
                       reader["namespaces"],
-                      create_namespaces=False,
                   )
                   ensure_principal_role(reader["principalRole"])
                   grant_catalog_role_to_principal_role(

@@ -722,10 +722,16 @@ principal. So a credential issued for reading cannot be used to write. Grants
 are catalog-wide unless `namespaces` narrows them; a namespace listed there must
 already exist, since readers do not create namespaces.
 
-Grants are added and never revoked. Narrowing a reader's lists, or removing the
-reader from the tfvars entirely, does not take access away: the existing grants
-stay on the catalog role and the principal's credential keeps working. To
-actually revoke, delete the principal (and its catalog role) in Polaris:
+Narrowing a reader's grant lists does take effect: a reader's catalog role is
+reconciled on each install or upgrade, so a privilege removed from the tfvars is
+revoked from Polaris. The bootstrap verifies each revocation by reading the
+grants back, and fails loudly rather than reporting a revocation that did not
+happen.
+
+Removing a reader from the tfvars entirely is a different matter and is **not** a
+revocation — nothing iterates readers that are no longer configured, so the
+principal and its credential keep working. To cut a reader off, delete the
+principal (and its catalog role) in Polaris:
 
 ```bash
 kubectl -n zipline-system port-forward svc/polaris-service 8181:8181   # separate shell
