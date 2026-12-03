@@ -79,6 +79,11 @@ resource "terraform_data" "configuration_validation" {
 
   lifecycle {
     precondition {
+      condition     = try(local.cloud_args.karpenter.version, null) == null
+      error_message = "aws.karpenter.version was removed. Change the karpenter chart version in images.json instead."
+    }
+
+    precondition {
       condition     = !local.auth_enabled || can(regex("^arn:[a-z0-9-]+:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+$", local.auth_secret_arn))
       error_message = "When auth.enabled is true, set aws.auth_secret_arn or orchestration.auth.secrets_arn to a valid AWS Secrets Manager secret ARN."
     }

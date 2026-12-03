@@ -130,10 +130,17 @@ resource "aws_iam_role_policy" "aws_lb_controller_policy" {
 
 resource "helm_release" "aws_load_balancer_controller" {
   name       = "aws-load-balancer-controller"
-  repository = "https://aws.github.io/eks-charts"
-  chart      = "aws-load-balancer-controller"
+  repository = local.chart_sources["aws-load-balancer-controller"].repository
+  chart      = local.chart_sources["aws-load-balancer-controller"].chart
   namespace  = "kube-system"
-  version    = "1.7.1"
+  version    = local.aws_charts["aws-load-balancer-controller"].version
+
+  values = local.registry == "" ? null : [yamlencode({
+    image = {
+      repository = local.registry_images["aws-load-balancer-controller"].repository
+      tag        = local.registry_images["aws-load-balancer-controller"].tag
+    }
+  })]
 
   set {
     name  = "clusterName"
@@ -201,12 +208,12 @@ resource "aws_iam_role_policy" "karpenter_node_cloudwatch" {
 
 resource "helm_release" "fluent_bit" {
   name       = "fluent-bit"
-  repository = "https://fluent.github.io/helm-charts"
-  chart      = "fluent-bit"
+  repository = local.chart_sources["fluent-bit"].repository
+  chart      = local.chart_sources["fluent-bit"].chart
   namespace  = "kube-system"
-  version    = "0.43.0"
+  version    = local.aws_charts["fluent-bit"].version
 
-  values = [<<-EOT
+  values = concat([<<-EOT
 resources:
   requests:
     cpu: 50m
@@ -248,7 +255,12 @@ config:
         auto_create_group true
         retry_limit       false
 EOT
-  ]
+    ], local.registry == "" ? [] : [yamlencode({
+      image = {
+        repository = local.registry_images["fluent-bit"].repository
+        tag        = local.registry_images["fluent-bit"].tag
+      }
+  })])
 
   depends_on = [
     aws_eks_node_group.default,

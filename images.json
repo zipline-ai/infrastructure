@@ -125,6 +125,74 @@
         "tag": "3.9",
         "digest": "sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097",
         "used_by": "Spark warm pool placeholder pods"
+      },
+      "external-secrets": {
+        "source": "ghcr.io/external-secrets/external-secrets",
+        "tag": "v2.7.0",
+        "digest": "sha256:6615aaea8ff44924d9d7dbc99982a130c82913f7583e212fa3aeebc6dc21fbf9",
+        "used_by": "External Secrets Operator (controller, webhook, cert controller)"
+      },
+      "cert-manager-controller": {
+        "source": "quay.io/jetstack/cert-manager-controller",
+        "tag": "v1.13.3",
+        "digest": "sha256:2121d4250f5734ee097df243507d06536fc264140dba3425045a825ef597c79d",
+        "used_by": "cert-manager",
+        "only_if": "cert-manager is enabled"
+      },
+      "cert-manager-webhook": {
+        "source": "quay.io/jetstack/cert-manager-webhook",
+        "tag": "v1.13.3",
+        "digest": "sha256:f45b21f770bf4676c732f19e2ef17c34f46ac75873a5e0aa25703d808b2e5566",
+        "used_by": "cert-manager webhook",
+        "only_if": "cert-manager is enabled"
+      },
+      "cert-manager-cainjector": {
+        "source": "quay.io/jetstack/cert-manager-cainjector",
+        "tag": "v1.13.3",
+        "digest": "sha256:ac5154525f99bd0872671613741aac1b7dcb9c0df988571a7618155ddb6fabd2",
+        "used_by": "cert-manager CA injector",
+        "only_if": "cert-manager is enabled"
+      },
+      "cert-manager-acmesolver": {
+        "source": "quay.io/jetstack/cert-manager-acmesolver",
+        "tag": "v1.13.3",
+        "digest": "sha256:b1aa36468479fc5ca1a847f9e7cd1dc21978f273d9cec1d4202a632be9d26fad",
+        "used_by": "cert-manager ACME HTTP-01 solver pods",
+        "only_if": "cert-manager is enabled"
+      },
+      "cert-manager-ctl": {
+        "source": "quay.io/jetstack/cert-manager-ctl",
+        "tag": "v1.13.3",
+        "digest": "sha256:d0d12f721e01b19973c989646c96905bfca7a0ea5f7888d5e9b4adabb4fbc56c",
+        "used_by": "cert-manager startup check job",
+        "only_if": "cert-manager is enabled"
+      },
+      "kuberay-operator": {
+        "source": "quay.io/kuberay/operator",
+        "tag": "v1.7.0",
+        "digest": "sha256:4a779237ef1c5262a63840ccf42d0d67f0b74e911158fbcaee4478fb1560bce6",
+        "used_by": "KubeRay operator"
+      },
+      "metrics-server": {
+        "source": "registry.k8s.io/metrics-server/metrics-server",
+        "tag": "v0.8.1",
+        "digest": "sha256:b2d2efaf5ac3b366ed0f839d2412a2c4279d4fc2a2a733f12c52133faed36c41",
+        "used_by": "Metrics Server",
+        "only_if": "Metrics Server is enabled"
+      },
+      "opentelemetry-operator": {
+        "source": "ghcr.io/open-telemetry/opentelemetry-operator/opentelemetry-operator",
+        "tag": "0.93.0",
+        "digest": "sha256:727acca514734173eb320f2823c975b23df8954bfb8509d3c26dc6e64113e9ee",
+        "used_by": "OpenTelemetry operator",
+        "only_if": "the OpenTelemetry operator is enabled"
+      },
+      "kube-rbac-proxy": {
+        "source": "quay.io/brancz/kube-rbac-proxy",
+        "tag": "v0.15.0",
+        "digest": "sha256:2c7b120590cbe9f634f5099f2cbb91d0b668569023a81505ca124a5c437e7663",
+        "used_by": "OpenTelemetry operator metrics proxy",
+        "only_if": "the OpenTelemetry operator is enabled"
       }
     },
     "charts": {
@@ -140,6 +208,29 @@
         "url": "https://github.com/StarRocks/starrocks-kubernetes-operator/releases/download/v{version}/kube-starrocks-{version}.tgz",
         "version": "1.11.7",
         "only_if": "Data Explorer is enabled"
+      },
+      "external-secrets": {
+        "url": "https://github.com/external-secrets/external-secrets/releases/download/helm-chart-{version}/external-secrets-{version}.tgz",
+        "version": "2.7.0"
+      },
+      "cert-manager": {
+        "url": "https://charts.jetstack.io/charts/cert-manager-{version}.tgz",
+        "version": "v1.13.3",
+        "only_if": "cert-manager is enabled"
+      },
+      "kuberay-operator": {
+        "url": "https://github.com/ray-project/kuberay-helm/releases/download/kuberay-operator-{version}/kuberay-operator-{version}.tgz",
+        "version": "1.7.0"
+      },
+      "metrics-server": {
+        "url": "https://github.com/kubernetes-sigs/metrics-server/releases/download/metrics-server-helm-chart-{version}/metrics-server-{version}.tgz",
+        "version": "3.13.1",
+        "only_if": "Metrics Server is enabled"
+      },
+      "opentelemetry-operator": {
+        "url": "https://github.com/open-telemetry/opentelemetry-helm-charts/releases/download/opentelemetry-operator-{version}/opentelemetry-operator-{version}.tgz",
+        "version": "0.47.0",
+        "only_if": "the OpenTelemetry operator is enabled"
       }
     }
   },
@@ -174,6 +265,13 @@
         "digest": "sha256:3b2a740425b6c540686f12c640d8871964cc194cecbc4babdf9769fd27cd54f1",
         "used_by": "AWS Load Balancer Controller",
         "only_if": "our Terraform builds the cluster"
+      },
+      "fluent-bit": {
+        "source": "cr.fluentbit.io/fluent/fluent-bit",
+        "tag": "2.2.2",
+        "digest": "sha256:bc89a87cc9cd40c320644835b83170f49819dc3ea447e38c71dde27a181e7a9b",
+        "used_by": "Fluent Bit (ships node logs to CloudWatch)",
+        "only_if": "our Terraform builds the cluster"
       }
     },
     "charts": {
@@ -185,6 +283,11 @@
       "aws-load-balancer-controller": {
         "url": "https://aws.github.io/eks-charts/aws-load-balancer-controller-{version}.tgz",
         "version": "1.7.1",
+        "only_if": "our Terraform builds the cluster"
+      },
+      "fluent-bit": {
+        "url": "https://github.com/fluent/helm-charts/releases/download/fluent-bit-{version}/fluent-bit-{version}.tgz",
+        "version": "0.43.0",
         "only_if": "our Terraform builds the cluster"
       }
     }

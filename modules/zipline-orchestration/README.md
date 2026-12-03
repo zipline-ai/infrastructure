@@ -120,6 +120,33 @@ client-managed endpoint before switching DNS and applying the opt-in setting.
 The apply removes the bundled controller and routes. On GKE, it also releases
 the Terraform-reserved ingress address if one was created for that controller.
 
+## Pull from a private registry
+
+Copy everything in [`images.json`](../../images.json) to your registry, then
+set `orchestration.registry` to the same target:
+
+```bash
+zipline admin install aws --release <zipline_version> --images-file images.json \
+  --registry 123456789012.dkr.ecr.us-west-2.amazonaws.com/zipline
+```
+
+```hcl
+orchestration = {
+  registry = "123456789012.dkr.ecr.us-west-2.amazonaws.com/zipline"
+}
+```
+
+Use the same release as `orchestration.deployment.zipline_version`. Charts
+install from `oci://<registry>/charts/<name>`. Images pull from
+`<registry>/<source path>`, for example `<registry>/ziplineai/spark` or
+`<registry>/library/mysql`. Images set explicitly with the fields below still
+win. If the registry is not ECR, run `helm registry login` before applying, and
+give the cluster pull access to the registry.
+
+To change a chart version, edit it in `images.json`. The
+`orchestration.values.starrocks.chartVersion` and `aws.karpenter.version`
+inputs were removed and now fail the plan.
+
 ## Override workload images
 
 Use the same `orchestration` input in your AWS, Azure, or GKE `.tfvars` file.

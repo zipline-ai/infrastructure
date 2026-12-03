@@ -126,6 +126,14 @@ pulls.
 
 ### Container images
 
+Chart sources and versions come from [`images.json`](../../images.json). To
+pull every chart and image from a private registry, see
+[Pull from a private registry](../../modules/zipline-orchestration/README.md#pull-from-a-private-registry).
+On AWS this also covers Karpenter, the AWS Load Balancer Controller, Fluent Bit,
+Hub, Eval, and the Flink jar download image. For an ECR registry, Terraform
+gets Helm credentials itself and nodes pull with their ECR read-only policy.
+The registry must be in `aws.region`.
+
 Override workload and helper images in your `.tfvars` file using the
 [shared image settings](../../modules/zipline-orchestration/README.md#override-workload-images).
 
@@ -396,7 +404,6 @@ not reserve capacity for a team.
 | `aws.karpenter.enabled` | `true` | Karpenter should be disabled for an environment. |
 | `aws.karpenter.namespace` | `kube-system` | Karpenter should run in a different namespace. |
 | `aws.karpenter.release_name` | `karpenter` | The Karpenter Helm release needs a different name. |
-| `aws.karpenter.version` | `1.13.0` | The Karpenter chart version needs to be pinned differently. |
 | `aws.karpenter.enable_zonal_shift` | `false` | You want Karpenter zonal shift integration. |
 | `aws.karpenter.values` | `{}` | The Karpenter controller Helm release needs extra values. |
 | `aws.karpenter.ec2_node_class` | computed secure defaults | You need to override EC2NodeClass details such as AMI alias, selectors, tags, or user data. |

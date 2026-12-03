@@ -88,19 +88,20 @@ class ImagesFileTest(unittest.TestCase):
 
     def test_terraform_pins_match(self):
         orchestration = (ROOT / "modules/zipline-orchestration/main.tf").read_text()
-        addons = (ROOT / "modules/zipline-kubernetes-addons/variables.tf").read_text()
-        images, charts = IMAGES["images"], IMAGES["charts"]
-        self.assertIn(f'chartVersion = "{charts["kube-starrocks"]["version"]}"', orchestration)
+        images = IMAGES["images"]
         for name, component in (("starrocks-fe", "fe-ubuntu"), ("starrocks-cn", "cn-ubuntu")):
             self.assertRegex(
                 orchestration,
                 rf'repository = "starrocks/{component}"\s+tag\s+= "{re.escape(images[name]["tag"])}"',
             )
-        self.assertRegex(
-            addons,
-            rf'variable "flink_operator_version" \{{[^}}]*default\s+= "{re.escape(charts["flink-kubernetes-operator"]["version"])}"',
-        )
-        self.assertIn(f'flink_image            = "ziplineai/flink:{images["flink"]["tag"]}"', orchestration)
+        self.assertIn(f'"ziplineai/flink:{images["flink"]["tag"]}"', orchestration)
+
+    def test_helm_releases_read_chart_sources_from_file(self):
+        for path in [*ROOT.glob("modules/*/*.tf"), *ROOT.glob("*/zipline-orchestration/*.tf")]:
+            for block in re.findall(r'resource "helm_release".*?\n\}', path.read_text(), re.S):
+                with self.subTest(file=str(path.relative_to(ROOT)), release=block.splitlines()[0]):
+                    self.assertNotRegex(block, r'\n\s+(repository|version)\s+=\s+"')
+                    self.assertNotRegex(block, r'\n\s+chart\s+=\s+"(?!\$\{path\.module\}/charts/)')
 
     def test_local_chart_version_matches(self):
         chart = yaml.safe_load((CHART / "Chart.yaml").read_text())
@@ -117,6 +118,18 @@ class ImagesFileTest(unittest.TestCase):
         for name, entry in IMAGES["charts"].items():
             with self.subTest(chart=name):
                 self.assertEqual(len({"url", "path"} & set(entry)), 1)
+
+    def test_terraform_charts_are_listed(self):
+        for path, names in (
+            ("modules/zipline-kubernetes-addons/main.tf", FILE["common"]["charts"]),
+            ("modules/zipline-orchestration/main.tf", FILE["common"]["charts"]),
+            ("aws/zipline-orchestration", FILE["aws"]["charts"]),
+        ):
+            files = [ROOT / path] if path.endswith(".tf") else sorted((ROOT / path).glob("*.tf"))
+            text = "".join(f.read_text() for f in files)
+            for name in re.findall(r'charts\["([^"]+)"\]', text):
+                with self.subTest(file=path, chart=name):
+                    self.assertIn(name, names)
 
 
 if __name__ == "__main__":

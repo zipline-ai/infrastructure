@@ -406,17 +406,18 @@ resource "helm_release" "karpenter" {
   count = local.karpenter.enabled ? 1 : 0
 
   name             = local.karpenter.release_name
-  repository       = "oci://public.ecr.aws/karpenter"
-  chart            = "karpenter"
-  version          = local.karpenter.version
+  repository       = local.chart_sources["karpenter"].repository
+  chart            = local.chart_sources["karpenter"].chart
+  version          = local.aws_charts["karpenter"].version
   namespace        = local.karpenter.namespace
   create_namespace = true
   wait             = true
 
-  values = [
-    yamlencode(local.karpenter_chart_values),
-    yamlencode(local.karpenter.values),
-  ]
+  values = concat(
+    [yamlencode(local.karpenter_chart_values)],
+    local.registry == "" ? [] : [yamlencode({ controller = { image = local.registry_images["karpenter"] } })],
+    [yamlencode(local.karpenter.values)],
+  )
 
   depends_on = [
     aws_eks_node_group.default,
