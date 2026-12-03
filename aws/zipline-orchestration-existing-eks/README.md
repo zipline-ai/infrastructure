@@ -35,8 +35,12 @@ management.
   skips cert-manager, Metrics Server, Flink Operator, and KubeRay. Supply the
   operators you need or enable their releases in `orchestration.addons`. The
   application chart still installs its bundled Spark Operator subchart.
-- For a private registry, mirror the images and configure overrides for enabled
-  workloads and add-ons. See the [workload image settings](../../modules/zipline-orchestration/README.md#override-workload-images).
+- For a private registry, copy `images.json` to it and set `orchestration.registry`.
+  See [Pull from a private registry](../../modules/zipline-orchestration/README.md#pull-from-a-private-registry).
+  This root has no AWS provider, so also point `hub.image` and `eval.image` at
+  `<registry>/ziplineai/hub-aws` and `<registry>/ziplineai/eval-aws`, add
+  `CRUCIBLE_FLINK_JAR_DOWNLOAD_IMAGE = "<registry>/amazon/aws-cli:<tag in images.json>"`
+  to `hub_env`, and run `helm registry login` before applying.
   The example does not configure an online store, so Fetcher is disabled.
 
 ## Deploy
