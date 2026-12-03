@@ -63,6 +63,15 @@ For existing deployments, set `enabled = true` before applying to retain
 Data Explorer. Applying with the default `false` removes the existing StarRocks
 release. A Terraform state migration preserves the release when enabled.
 
+When `install.namespace_labels` sets
+`pod-security.kubernetes.io/enforce = "restricted"`, StarRocks FE and CN run as
+non-root without capabilities, and a `MutatingAdmissionPolicy` adds their seccomp
+profile, which the StarRocks operator cannot set. The policy needs Kubernetes
+1.36 and permission to create cluster-scoped objects. Set
+`data_explorer.restricted_pod_security = true` if you label the namespace
+yourself. Do not turn this on for an existing Data Explorer without testing it:
+its volumes are owned by root.
+
 ## Use a client-managed ingress controller
 
 Merge these settings into your existing `orchestration` input on AWS, Azure,

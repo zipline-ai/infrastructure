@@ -1,0 +1,42 @@
+{{- if and .Values.dataExplorer.enabled .Values.starrocks.restrictedPodSecurity }}
+{{- $name := printf "%s-starrocks-seccomp" (include "zipline-orchestration.fullname" .) }}
+# The StarRocks operator cannot set a seccomp profile, which Restricted requires. Everything else
+# Restricted needs is set on the StarRocksCluster.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "zipline-orchestration.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: IfNeeded
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ .Release.Namespace }}
+    objectSelector:
+      matchExpressions:
+        - key: app.starrocks.ownerreference/name
+          operator: Exists
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["pods"]
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{spec: Object.spec{securityContext: Object.spec.securityContext{seccompProfile:
+          Object.spec.securityContext.seccompProfile{type: "RuntimeDefault"}}}}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "zipline-orchestration.labels" . | nindent 4 }}
+spec:
+  policyName: {{ $name }}
+{{- end }}

@@ -367,6 +367,8 @@ starrocks:
   # The chart version pins the operator and default StarRocks 4.1 image.
   chartVersion: "1.11.7"
   clusterName: "starrocks"
+  # Adds the seccomp profile that Restricted requires to FE and CN pods.
+  restrictedPodSecurity: false
   feImage:
     repository: "starrocks/fe-ubuntu"
     tag: "4.1.3"
