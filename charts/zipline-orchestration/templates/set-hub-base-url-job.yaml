@@ -8,6 +8,15 @@ metadata:
   namespace: {{ .Release.Namespace }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade
+    # Runs after every other post-install hook, rather than at the default weight
+    # of 0, which put it first. Nothing here is a prerequisite for them: this job
+    # patches HUB_BASE_URL once the ingress controller has a load balancer, while
+    # the Polaris bootstrap (weight 5) mints the catalog credential Hub needs to
+    # resolve {OC_CREDENTIAL} at all. At weight 0 a failure in this job aborted the
+    # release before that bootstrap ran, so a cosmetic URL patch could leave a
+    # cluster with no catalog credential. Observed on infratest, where the job
+    # could not pull its image and Polaris was never reconciled.
+    "helm.sh/hook-weight": "20"
     "helm.sh/hook-delete-policy": before-hook-creation,hook-succeeded
 spec:
   activeDeadlineSeconds: 900
