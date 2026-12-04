@@ -361,6 +361,7 @@ namespace policy.
 | `orchestration.compute.spark_service_account` | `spark-operator-spark` | Spark jobs use a non-default service account name. |
 | `orchestration.compute.flink_service_account` | `flink` | Flink jobs use a non-default service account name. |
 | `orchestration.compute.rbac_create` | `true` | RBAC is managed outside this chart. |
+| `orchestration.compute.hub_manages_namespaces` | `true` | Team namespaces must be created up front in `orchestration.compute.namespaces`, and the Hub must not create namespaces or RoleBindings. |
 | `orchestration.compute.image_prepull_enabled` | `true` | You want to disable image prepull. |
 | `orchestration.compute.image_prepull_images` | Spark 4 image | You want to prepull additional images alongside the Spark 4 image. |
 | `orchestration.compute.warm_pool` | disabled in shared defaults, enabled by AWS provider values | You need to tune pre-warmed Spark driver capacity. |

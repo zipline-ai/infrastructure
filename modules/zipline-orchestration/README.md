@@ -40,6 +40,15 @@ namespace-provisioner permissions and shared compute ClusterRoles are managed
 externally. The namespace template remains installed in that mode; see the
 [chart's team namespace requirements](../../charts/zipline-orchestration/README.md#team-compute-namespaces).
 
+To run with existing namespaces instead, set
+`orchestration.compute.hub_manages_namespaces = false` and list every team's
+namespace in `orchestration.compute.namespaces`. Terraform creates those
+namespaces with their service accounts, RoleBindings and quotas, and the Hub
+gets no rights to create namespaces or RoleBindings. The Spark and Flink roles
+are unchanged.
+Teams still sync, but a team without a listed namespace cannot run jobs.
+Requires a Hub image that reads `CRUCIBLE_TEAM_NAMESPACE_PROVISIONING`.
+
 ## Data Explorer
 
 Data Explorer is disabled by default. Add this field to the existing

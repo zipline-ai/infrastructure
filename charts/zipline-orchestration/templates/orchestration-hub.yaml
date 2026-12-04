@@ -90,6 +90,10 @@ spec:
               value: "{{ .Values.compute.serviceAccount.sparkName }}"
             - name: CRUCIBLE_COMPUTE_NAMESPACE_TEMPLATE_DIR
               value: "/etc/zipline/compute-namespace"
+            {{- if not .Values.compute.rbac.hubManagesNamespaces }}
+            - name: CRUCIBLE_TEAM_NAMESPACE_PROVISIONING
+              value: "false"
+            {{- end }}
             {{- $historyServerPublicUrl := include "zipline-orchestration.historyServerPublicUrl" . }}
             {{- if $historyServerPublicUrl }}
             - name: CRUCIBLE_SPARK_HISTORY_PUBLIC_URL
