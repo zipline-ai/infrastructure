@@ -132,6 +132,15 @@ class TeamNamespacesTest(unittest.TestCase):
                             )
                             self.assertFalse(bound_to_hub and allows(doc, "rbac.authorization.k8s.io" if name != "namespaces" else "", name, verb))
         self.assertEqual(self.hub_env(documents)["CRUCIBLE_TEAM_NAMESPACE_PROVISIONING"], "false")
+    def test_hub_does_not_write_engine_resources(self):
+        role = resource(render(), "ClusterRole", "test-zipline-orchestration-compute-submitter")
+        for name in ("services", "configmaps", "persistentvolumeclaims"):
+            for verb in ("create", "update", "patch", "delete", "deletecollection"):
+                with self.subTest(resource=name, verb=verb):
+                    self.assertFalse(allows(role, "", name, verb))
+        for verb in ("get", "list"):
+            with self.subTest(resource="services", verb=verb):
+                self.assertTrue(allows(role, "", "services", verb))
 
     def test_engine_roles_keep_direct_workload_permissions(self):
         documents = render()
