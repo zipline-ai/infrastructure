@@ -54,6 +54,7 @@ Privileges are allowlisted by suffix rather than denylisted, so a privilege
 Polaris adds in a later release is refused until someone has looked at it.
 */ -}}
 {{- $externalReaders := list -}}
+{{- $readerCatalogRoleOwners := dict -}}
 {{- range $reader := default (list) $polaris.bootstrap.externalReaders -}}
 {{- $principal := required "polaris.bootstrap.externalReaders[].principal is required" $reader.principal -}}
 {{- $readerCatalogRole := default $principal $reader.catalogRole -}}
@@ -61,6 +62,16 @@ Polaris adds in a later release is refused until someone has looked at it.
 {{- if eq $readerCatalogRole $engineCatalogRole -}}
 {{- fail (printf "polaris external reader %q must not reuse the engine catalog role %q, which can write" $principal $engineCatalogRole) -}}
 {{- end -}}
+{{- /*
+Two readers sharing one catalog role was merely confusing while grants only
+accumulated. Now that a reader's role is reconciled to its own grant list, the
+second reader would revoke the first's grants while both principals still
+authenticate through that role — and the bootstrap would report success.
+*/ -}}
+{{- if hasKey $readerCatalogRoleOwners $readerCatalogRole -}}
+{{- fail (printf "polaris external readers %q and %q must not share the catalog role %q: each reader's role is reconciled to its own grant list, so the second would revoke the first's access" (index $readerCatalogRoleOwners $readerCatalogRole) $principal $readerCatalogRole) -}}
+{{- end -}}
+{{- $_ := set $readerCatalogRoleOwners $readerCatalogRole $principal -}}
 {{- if or (eq $readerPrincipalRole $polaris.bootstrap.rbac.principalRole) (eq $readerPrincipalRole $runtimeClientPrincipalRole) -}}
 {{- fail (printf "polaris external reader %q must not use the engine principal role %q, which already holds a catalog role that can write" $principal $readerPrincipalRole) -}}
 {{- end -}}
@@ -642,6 +653,94 @@ spec:
                               retry_conflict=True,
                           )
 
+              def grants_url_for(role_catalog_name, role_name):
+                  return (
+                      f"{management_api_url}/catalogs/{quote_path(role_catalog_name)}"
+                      f"/catalog-roles/{quote_path(role_name)}/grants"
+                  )
+
+              def grant_key(grant):
+                  """Stable identity for a grant, so current and desired can be compared.
+
+                  Every field Polaris uses to scope a grant has to appear here, because this
+                  key decides what counts as "the same grant" when a revocation is read back.
+                  Two grants that collide on it make the read-back find a sibling still
+                  attached and declare the revocation failed, which stops the bootstrap.
+
+                  So: the namespace is a tuple of levels rather than a dotted string, since
+                  ["team.red"] and ["team", "red"] are different namespaces that a join would
+                  flatten together; and the resource name is included, since table, view and
+                  policy grants otherwise collapse into one key per privilege per namespace.
+                  """
+                  namespace = grant.get("namespace") or []
+                  if not isinstance(namespace, list):
+                      namespace = [str(namespace)]
+                  return (
+                      str(grant.get("type") or ""),
+                      str(grant.get("privilege") or ""),
+                      tuple(str(part) for part in namespace),
+                      str(grant.get("tableName") or grant.get("viewName")
+                          or grant.get("policyName") or ""),
+                  )
+
+              def desired_grants(role_catalog_grants, role_namespaces):
+                  desired = [{"type": "catalog", "privilege": p} for p in role_catalog_grants]
+                  for namespace in role_namespaces:
+                      namespace_name = namespace.get("name")
+                      if not namespace_name:
+                          continue
+                      parts = namespace_parts(namespace_name)
+                      for privilege in namespace.get("grants", []):
+                          desired.append({"type": "namespace", "namespace": parts, "privilege": privilege})
+                  return desired
+
+              def revoke_grant(grants_url, grant):
+                  """Remove one grant from a catalog role, then confirm it is gone.
+
+                  Polaris spells revocation as a POST to the same collection a PUT adds to.
+                  Get that wrong and the "revoke" silently re-adds the grant and reports
+                  success, which on a security action is the worst available outcome — so the
+                  read-back below is what turns a wrong verb into a loud failure rather than a
+                  reader that quietly keeps access somebody intended to remove.
+                  """
+                  errors = []
+                  for method in ("POST", "DELETE"):
+                      ok_status, status, _, error = try_http_json(
+                          method, grants_url, token=token, body={"grant": grant}, ok=(200, 201, 204)
+                      )
+                      if not ok_status:
+                          errors.append(f"{method} -> {status}: {error}")
+                          continue
+                      _, payload = http_json("GET", grants_url, token=token, ok=(200,), retry_not_found=True)
+                      remaining = {grant_key(g) for g in ((payload or {}).get("grants") or [])}
+                      if grant_key(grant) not in remaining:
+                          return
+                      errors.append(f"{method} reported success but the grant is still attached")
+                  raise RuntimeError(f"Failed to revoke {grant} from {grants_url}: {'; '.join(errors)}")
+
+              def reconcile_grants(role_catalog_name, role_name, role_catalog_grants, role_namespaces):
+                  """Leave a reader's catalog role holding exactly the grants its conf asks for.
+
+                  Readers reconcile where the engine only accumulates, and the asymmetry is
+                  deliberate. Narrowing a reader is a security action: a privilege taken out of
+                  the conf has to actually go away, or the conf stops describing the access that
+                  exists. The engine's role is left add-only because nothing narrows it, and
+                  because revoking there could reach grants the chart never granted.
+                  """
+                  apply_grants(
+                      role_catalog_name, role_name, role_catalog_grants, role_namespaces,
+                      create_namespaces=False,
+                  )
+                  grants_url = grants_url_for(role_catalog_name, role_name)
+                  status, payload = http_json("GET", grants_url, token=token, ok=(200,), retry_not_found=True)
+                  if status == 404:
+                      return
+                  wanted = {grant_key(g) for g in desired_grants(role_catalog_grants, role_namespaces)}
+                  for grant in (payload or {}).get("grants") or []:
+                      if grant_key(grant) not in wanted:
+                          revoke_grant(grants_url, grant)
+                          print(f"Revoked {grant.get('privilege')} from catalog role {role_name}")
+
               def grant_catalog_role_to_principal_role(role_name, role_catalog_name, role_catalog_role):
                   http_json(
                       "PUT",
@@ -981,12 +1080,11 @@ spec:
                   reader_principal = reader["principal"]
                   reader_catalog_role = reader["catalogRole"]
                   ensure_catalog_role(catalog_name, reader_catalog_role)
-                  apply_grants(
+                  reconcile_grants(
                       catalog_name,
                       reader_catalog_role,
                       reader["catalogGrants"],
                       reader["namespaces"],
-                      create_namespaces=False,
                   )
                   ensure_principal_role(reader["principalRole"])
                   grant_catalog_role_to_principal_role(

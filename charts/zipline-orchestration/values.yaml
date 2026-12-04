@@ -335,15 +335,15 @@ polaris:
     # client_id:client_secret lands in its own Kubernetes Secret, which is also
     # the only copy — Polaris returns a principal's secret once.
     #
-    # Grants are added, never removed. Taking a privilege out of the lists below
-    # does not revoke it: the bootstrap reconciles toward the grants it is given
-    # and leaves anything already attached to the catalog role in place. This is
-    # how the engine's own grants have always been applied, but it matters more
-    # here, because narrowing a reader is a security action and will not take
-    # effect on its own. To actually reduce a reader's access, delete its
-    # catalog role in Polaris and let the bootstrap recreate it, or revoke the
-    # grant directly. Removing a reader from this list likewise leaves its
-    # principal and credential valid — delete the principal to revoke access.
+    # A reader's grants are reconciled, not accumulated: take a privilege out of
+    # the lists below and the next install or upgrade revokes it. That is the
+    # asymmetry with the engine's own catalog role, which stays add-only — nothing
+    # narrows it, and revoking there could reach grants the chart never granted.
+    #
+    # Removing a reader from this list is still not a revocation. Nothing iterates
+    # readers that are no longer configured, so its principal, catalog role and
+    # credential all keep working. To actually cut a reader off, delete the
+    # principal in Polaris; see the runbook for the calls.
     externalReaders: []
       # - principal: "coinbase-reader"
       #   principalRole: "coinbase-reader"
