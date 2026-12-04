@@ -57,26 +57,19 @@ spec:
           fi
           echo "Load balancer address: $LOAD_BALANCER_ADDRESS"
           kubectl set env deployment/zipline-orchestration-hub HUB_BASE_URL=http://$LOAD_BALANCER_ADDRESS{{ if ne $hubPath "/" }}{{ $hubPath }}{{ end }} -n {{ .Release.Namespace }}
-          kubectl patch ingress orchestration-hub-ingress -n {{ .Release.Namespace }} --type json -p "[{\"op\":\"replace\",\"path\":\"/spec/rules/0/host\",\"value\":\"$LOAD_BALANCER_ADDRESS\"}]" 2>/dev/null || kubectl patch ingress orchestration-hub-ingress -n {{ .Release.Namespace }} --type json -p "[{\"op\":\"add\",\"path\":\"/spec/rules/0/host\",\"value\":\"$LOAD_BALANCER_ADDRESS\"}]"
           # UI: replace the startup placeholder ORIGIN (uiOrigin helper) with the
           # real load-balancer URL, mirroring the hub. Without this the UI runs on
           # http://localhost:3000 and rejects cross-origin requests.
           kubectl set env deployment/zipline-orchestration-ui ORIGIN=http://$LOAD_BALANCER_ADDRESS -n {{ .Release.Namespace }}
-          kubectl patch ingress orchestration-ui-ingress -n {{ .Release.Namespace }} --type json -p "[{\"op\":\"replace\",\"path\":\"/spec/rules/0/host\",\"value\":\"$LOAD_BALANCER_ADDRESS\"}]" 2>/dev/null || kubectl patch ingress orchestration-ui-ingress -n {{ .Release.Namespace }} --type json -p "[{\"op\":\"add\",\"path\":\"/spec/rules/0/host\",\"value\":\"$LOAD_BALANCER_ADDRESS\"}]"
-          # Eval ingress: keep it in the same nginx host/server block as hub/UI.
-          # Otherwise /services/eval falls through to the UI catch-all when the
-          # browser sends Host=<LB hostname>.
-          kubectl patch ingress eval-ingress -n {{ .Release.Namespace }} --type json -p "[{\"op\":\"replace\",\"path\":\"/spec/rules/0/host\",\"value\":\"$LOAD_BALANCER_ADDRESS\"}]" 2>/dev/null || kubectl patch ingress eval-ingress -n {{ .Release.Namespace }} --type json -p "[{\"op\":\"add\",\"path\":\"/spec/rules/0/host\",\"value\":\"$LOAD_BALANCER_ADDRESS\"}]"
-          # Spark History Server ingress: patch its host to match the hub/UI host.
-          # nginx-ingress groups rules by host into per-server blocks; a host-less
-          # SHS rule lands in the default (_) server, but requests carry Host=<LB>
-          # and are served by the <LB> block (hub + UI). There /spark-history has
-          # no location and falls through to the UI catch-all "/". Matching the
-          # host puts the /spark-history location in the same server block.
-          kubectl patch ingress orchestration-spark-history-ingress -n {{ .Release.Namespace }} --type json -p "[{\"op\":\"replace\",\"path\":\"/spec/rules/0/host\",\"value\":\"$LOAD_BALANCER_ADDRESS\"}]" 2>/dev/null || kubectl patch ingress orchestration-spark-history-ingress -n {{ .Release.Namespace }} --type json -p "[{\"op\":\"add\",\"path\":\"/spec/rules/0/host\",\"value\":\"$LOAD_BALANCER_ADDRESS\"}]"
+          # Leave every ingress host-less, as on GCP (an IP host is rejected) and on domain installs.
+          # nginx groups rules by host, so a route lacking the host the others carry falls through to
+          # the UI's "/". Removing also clears hosts that earlier versions of this job set.
+          for ingress in orchestration-hub-ingress orchestration-ui-ingress orchestration-spark-history-ingress eval-ingress fetcher-ingress; do
+            kubectl patch ingress "$ingress" -n {{ .Release.Namespace }} --type json -p '[{"op":"remove","path":"/spec/rules/0/host"}]' 2>/dev/null || true
+          done
           # Spark History Server public URL: domain-less installs can't derive it
           # from a domain (historyServerPublicUrl helper renders empty), so the hub's
           # job-UI proxy returns SHS_NOT_CONFIGURED. Point it at the LB spark-history
-          # route, mirroring the hub/UI patches above.
+          # route, mirroring HUB_BASE_URL above.
           kubectl set env deployment/zipline-orchestration-hub CRUCIBLE_SPARK_HISTORY_PUBLIC_URL=http://$LOAD_BALANCER_ADDRESS{{ include "zipline-orchestration.historyServerProxyBase" . }} -n {{ .Release.Namespace }}
 {{- end }}
