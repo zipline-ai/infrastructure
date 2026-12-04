@@ -51,7 +51,16 @@ locals {
       operator = "Gt"
       values   = ["2"]
     },
+    # Without a floor Karpenter packs Loki and the operators onto 1-2 vCPU nodes by
+    # requests; their memory limits then overcommit the node and the kubelet stops
+    # reporting, which strands Loki's volume and every pod on it.
+    {
+      key      = "karpenter.k8s.aws/instance-cpu"
+      operator = "Gt"
+      values   = [tostring(local.karpenter_system_min_vcpus - 1)]
+    },
   ]
+  karpenter_system_min_vcpus       = tonumber(try(local.karpenter.system_min_vcpus, 4))
   karpenter_compute_arch           = tolist(try(local.karpenter.compute_arch, ["arm64"]))
   karpenter_compute_categories     = tolist(try(local.karpenter.compute_categories, ["c", "m", "r"]))
   karpenter_compute_instance_types = tolist(try(local.karpenter.compute_instance_types, []))

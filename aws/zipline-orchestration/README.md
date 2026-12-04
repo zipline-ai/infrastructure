@@ -424,6 +424,7 @@ Common Karpenter sizing knobs:
 | `aws.karpenter.spark_executor_limits` | `{ cpu = "1000", memory = "4000Gi" }` | Spark executors need a different launch cap; overrides common limits. |
 | `aws.karpenter.flink_limits` | `{ cpu = "1100", memory = "4400Gi" }` | Flink needs a different launch cap; overrides common limits. |
 | `aws.karpenter.system_expire_after` | `Never` | System nodes should be periodically recycled. |
+| `aws.karpenter.system_min_vcpus` | `4` | System nodes should be smaller or larger. Smaller nodes can run out of memory and drop Loki. |
 | `aws.karpenter.compute_expire_after` | `720h` | Compute nodes should recycle more or less often. |
 | `aws.karpenter.system_termination_grace_period` | `5m` | System nodes need a different drain grace period. |
 
