@@ -836,11 +836,17 @@ spec:
                           content_type="application/merge-patch+json",
                       )
 
-              def restart_hub_deployment():
+              # Hub fills the credential into jobs and eval reads Polaris schemas with it; both
+              # only read the secret at startup. Eval is optional, so its 404 is fine.
+              def restart_credential_consumers():
+                  restart_deployment("zipline-orchestration-hub")
+                  restart_deployment("zipline-eval", ok=(200, 404))
+
+              def restart_deployment(deployment, ok=(200,)):
                   restarted_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
                   kubernetes_json(
                       "PATCH",
-                      f"/apis/apps/v1/namespaces/{quote_path(kubernetes_namespace)}/deployments/zipline-orchestration-hub",
+                      f"/apis/apps/v1/namespaces/{quote_path(kubernetes_namespace)}/deployments/{deployment}",
                       body={
                           "spec": {
                               "template": {
@@ -852,7 +858,7 @@ spec:
                               }
                           }
                       },
-                      ok=(200,),
+                      ok=ok,
                       content_type="application/merge-patch+json",
                   )
 
@@ -971,12 +977,12 @@ spec:
                   runtime_client_secret_key,
                   runtime_credential,
               )
-              restart_hub_deployment()
+              restart_credential_consumers()
 
               # Read-only principals for systems outside Crucible. Each reader is
               # reconciled on its own catalog role, never the engine's; the template
-              # rejects that reuse and any non-read privilege before this runs. Hub is
-              # not restarted for these — nothing in-cluster consumes their credential.
+              # rejects that reuse and any non-read privilege before this runs. Hub and eval
+              # are not restarted for these — nothing in-cluster consumes their credential.
               for reader in external_readers:
                   reader_principal = reader["principal"]
                   reader_catalog_role = reader["catalogRole"]

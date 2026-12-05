@@ -29,7 +29,7 @@ rules:
     verbs: ["get", "patch", "update"]
   - apiGroups: ["apps"]
     resources: ["deployments"]
-    resourceNames: ["zipline-orchestration-hub"]
+    resourceNames: ["zipline-orchestration-hub", "zipline-eval"]
     verbs: ["get", "patch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
