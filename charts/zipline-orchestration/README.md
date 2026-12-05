@@ -144,7 +144,8 @@ namespaces in `compute.namespaces` with their service accounts, RoleBindings,
 quota and LimitRange. The Hub gets no namespace-provisioner ClusterRoleBinding,
 so it cannot create namespaces or RoleBindings, and the chart sets
 `CRUCIBLE_TEAM_NAMESPACE_PROVISIONING=false` on the Hub so team syncs do not
-try to. Per-team quotas from `teams.py` are not applied
+try to. The Hub image must include platform#1572; an older image ignores the
+variable, so team syncs fail without the provisioner grant. Per-team quotas from `teams.py` are not applied
 in this mode; `compute.namespaceDefaults` and each namespace entry set them.
 Also provide the cluster-wide compute watch permissions from
 `templates/compute-cluster-rbac.yaml`. Disabling chart RBAC delegates these
