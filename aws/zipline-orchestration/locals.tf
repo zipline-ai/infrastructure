@@ -522,17 +522,11 @@ locals {
     [local.cloud_args.encryption_kms_key_arn],
     values(local.cloud_args.encryption_kms_key_arns),
   )))
-  # Hub fills {OC_CREDENTIAL} in team confs for jobs; eval needs it too to read Polaris schemas for
-  # team-scoped catalogs. Optional so pods still start before the Polaris bootstrap writes the secret.
+  # A ref, not the value: the Hub forwards it to jobs whose conf uses {OC_CREDENTIAL}, and jobs and
+  # eval resolve it themselves. With the value on the Hub, it would be filled into job specs.
   polaris_credential_env = {
-    name = "OC_CREDENTIAL"
-    valueFrom = {
-      secretKeyRef = {
-        name     = local.polaris_client_secret_name
-        key      = local.polaris_client_secret_key
-        optional = true
-      }
-    }
+    name  = "OC_CREDENTIAL_VAULT_URI"
+    value = aws_secretsmanager_secret.polaris_engine_credential.arn
   }
   artifact_bucket      = split("/", trimsuffix(trimprefix(trimspace(local.deployment.artifact_prefix), "s3://"), "/"))[0]
   logs_bucket          = local.cloud_args.logs_bucket != "" ? local.cloud_args.logs_bucket : "zipline-logs-${local.name_prefix}"
@@ -625,6 +619,9 @@ locals {
           credentialsSecret = {
             name = local.polaris_client_secret_name
             key  = local.polaris_client_secret_key
+          }
+          pushToSecretStore = {
+            remoteKey = aws_secretsmanager_secret.polaris_engine_credential.name
           }
         }
         rbac = {
