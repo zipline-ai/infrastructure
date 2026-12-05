@@ -124,8 +124,9 @@ namespace-provisioner access and installs the shared Spark driver, Flink
 JobManager, and compute submitter ClusterRoles.
 
 The Hub submits SparkApplication, FlinkDeployment, and RayJob objects and reads
-pods and pod logs. Its compute submitter role grants no pod mutations,
-`pods/exec`, Deployment access, or Job access. The engine operators and runtime
+pods, pod logs, and Services. Its compute submitter role grants no pod
+mutations, `pods/exec`, Deployment access, Job access, Service writes, or
+ConfigMap or PersistentVolumeClaim access. The engine operators and runtime
 service accounts create the underlying workloads; the Spark driver and Flink
 JobManager roles retain their workload permissions.
 
