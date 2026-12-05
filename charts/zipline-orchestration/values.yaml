@@ -779,6 +779,9 @@ kube-state-metrics:
       - apiGroups: ["karpenter.sh"]
         resources: ["nodeclaims"]
         verbs: ["list", "watch"]
+      - apiGroups: ["ray.io"]
+        resources: ["rayclusters"]
+        verbs: ["list", "watch"]
   # Karpenter's own metrics don't say why a NodeClaim failed to launch
   # (e.g. UnfulfillableCapacity); the Launched condition reason does.
   customResourceState:
@@ -814,6 +817,60 @@ kube-state-metrics:
                   type: Gauge
                   gauge:
                     path: [metadata, creationTimestamp]
+          # A Ray job that cannot get all of its workers still runs, on the workers it did get,
+          # and still reports success — the 24 November monitoring review asked for the metric
+          # that shows it. Kubernetes cannot answer this on its own: a worker refused by a quota
+          # has no Pod object, so there is no Pending pod to count and nothing in kube_pod_* says
+          # a worker is missing. KubeRay does know, because it reconciles against a desired count
+          # and writes both numbers to the RayCluster's status; this is what lifts them out.
+          #
+          # `desired - ready` is the shortfall. It is normally non-zero for a short while after a
+          # cluster is created, while workers schedule, so what matters on a dashboard is a
+          # shortfall that persists.
+          #
+          # Namespace is set from the object's own metadata, so these land on `exported_namespace`
+          # after the scrape like every other kube-state-metrics series (the target's `namespace`
+          # label wins, and Prometheus renames the collision) and the dashboards' existing
+          # `exported_namespace=~"zipline-.*"` filter and `zipline-(.+)` team regex both apply.
+          - groupVersionKind: {group: ray.io, version: v1, kind: RayCluster}
+            metricNamePrefix: ray_cluster
+            labelsFromPath:
+              raycluster: [metadata, name]
+              namespace: [metadata, namespace]
+            metrics:
+              - name: desired_worker_replicas
+                help: "Worker replicas KubeRay is trying to run for this RayCluster."
+                each:
+                  type: Gauge
+                  gauge:
+                    path: [status, desiredWorkerReplicas]
+                    nilIsZero: true
+              - name: ready_worker_replicas
+                help: "Worker replicas that are actually ready. Below desired = the job is running short."
+                each:
+                  type: Gauge
+                  gauge:
+                    path: [status, readyWorkerReplicas]
+                    nilIsZero: true
+              - name: available_worker_replicas
+                help: "Worker replicas KubeRay counts as available."
+                each:
+                  type: Gauge
+                  gauge:
+                    path: [status, availableWorkerReplicas]
+                    nilIsZero: true
+              - name: status_condition
+                help: "RayCluster status conditions; 1 for the condition's current status, with KubeRay's reason. The condition to watch is type=\"ReplicaFailure\" - the Go constant is RayClusterReplicaFailure but its value is the short form, so a query written from the constant name matches nothing - which carries the API server's refusal when workers cannot be created."
+                each:
+                  type: StateSet
+                  stateSet:
+                    path: [status, conditions]
+                    labelName: status
+                    list: ["True", "False", "Unknown"]
+                    valueFrom: [status]
+                    labelsFromPath:
+                      type: [type]
+                      reason: [reason]
   resources:
     requests:
       cpu: 50m
