@@ -60,7 +60,9 @@ spec:
           image: "{{ required "orchestration.fetcher.image is required" .Values.orchestration.fetcher.image }}:{{ .Values.global.version }}"
           securityContext:
             {{- include "zipline-orchestration.restrictedContainerSecurityContext" $ | nindent 12 }}
-            runAsUser: 10000
+            # nobody: Hadoop's login, used when reading dynamic aggregates, needs a uid with a name,
+            # and the fetcher image's /etc/passwd has only root and nobody.
+            runAsUser: 65534
           imagePullPolicy: Always
           env:
             - name: FETCHER_PORT
