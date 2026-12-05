@@ -8,6 +8,9 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 TF = os.environ.get("TERRAFORM", "terraform")
+# Kept outside the root: OpenTofu loads every file in a root's tests/ on init and rejects
+# override_during, which this test needs.
+TEST = (Path(__file__).parent / "polaris_credential_gcp.tftest.hcl").read_text()
 
 
 class PolarisCredentialGcpTest(unittest.TestCase):
@@ -19,6 +22,8 @@ class PolarisCredentialGcpTest(unittest.TestCase):
             shutil.copy(ROOT / "images.json", path)
             root = path / "gcp/zipline-orchestration"
             (root / "backend.tf").unlink()
+            (root / "tests").mkdir(exist_ok=True)
+            (root / "tests/polaris_credential.tftest.hcl").write_text(TEST)
             init = [TF, "init", "-backend=false", "-input=false", "-no-color"]
             cache = ROOT / "gcp/zipline-orchestration/.terraform/providers"
             if cache.is_dir():
