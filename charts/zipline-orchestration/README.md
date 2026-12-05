@@ -138,6 +138,15 @@ Use `templates/compute-cluster-roles.yaml` and
 `templates/compute-namespace-provisioning-rbac.yaml` as the permission contracts;
 the provisioner needs permission to create namespaces and template resources,
 bind those three roles, and manage the named `zipline-team` ResourceQuota.
+
+With `compute.rbac.hubManagesNamespaces: false`, the chart creates the
+namespaces in `compute.namespaces` with their service accounts, RoleBindings,
+quota and LimitRange. The Hub gets no namespace-provisioner ClusterRoleBinding,
+so it cannot create namespaces or RoleBindings, and the chart sets
+`CRUCIBLE_TEAM_NAMESPACE_PROVISIONING=false` on the Hub so team syncs do not
+try to. The Hub image must include platform#1572; an older image ignores the
+variable, so team syncs fail without the provisioner grant. Per-team quotas from `teams.py` are not applied
+in this mode; `compute.namespaceDefaults` and each namespace entry set them.
 Also provide the cluster-wide compute watch permissions from
 `templates/compute-cluster-rbac.yaml`. Disabling chart RBAC delegates these
 permissions to the cluster administrator; it does not disable team provisioning.

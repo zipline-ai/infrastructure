@@ -11,6 +11,7 @@ import yaml
 CHART = Path(__file__).resolve().parents[1] / "charts/zipline-orchestration"
 TEMPLATE_NAME = "test-zipline-orchestration-compute-namespace-template"
 PROVISIONER_NAME = "test-zipline-orchestration-namespace-provisioner"
+SUBMITTER_NAME = "test-zipline-orchestration-compute-submitter"
 
 
 def render(compute=None):
@@ -94,6 +95,43 @@ class TeamNamespacesTest(unittest.TestCase):
             for verb in lifecycle | {"deletecollection"}:
                 with self.subTest(resource=name, verb=verb):
                     self.assertFalse(allows(role, group, name, verb))
+
+    def hub_env(self, documents):
+        container = resource(documents, "Deployment", "zipline-orchestration-hub")["spec"]["template"]["spec"]["containers"][0]
+        return {entry["name"]: entry.get("value") for entry in container["env"]}
+
+    def test_hub_manages_namespaces_by_default(self):
+        documents = render()
+        for kind in ("ClusterRole", "ClusterRoleBinding"):
+            resource(documents, kind, PROVISIONER_NAME)
+        self.assertNotIn("CRUCIBLE_TEAM_NAMESPACE_PROVISIONING", self.hub_env(documents))
+
+    def test_existing_namespaces_leave_the_hub_no_provisioning_rights(self):
+        documents = render({
+            "rbac": {"hubManagesNamespaces": False},
+            "namespaces": [{"name": "zipline-a", "team": "a"}, {"name": "zipline-b", "team": "b"}],
+        })
+        kinds = {(doc["kind"], doc["metadata"]["name"]) for doc in documents}
+        for kind in ("ClusterRole", "ClusterRoleBinding"):
+            with self.subTest(kind=kind):
+                self.assertNotIn((kind, PROVISIONER_NAME), kinds)
+        submitter_namespaces = {
+            doc["metadata"]["namespace"] for doc in documents
+            if doc["kind"] == "RoleBinding" and doc["roleRef"]["name"] == SUBMITTER_NAME
+        }
+        self.assertEqual(submitter_namespaces, {"zipline-a", "zipline-b"})
+        for doc in documents:
+            if doc["kind"] in ("ClusterRole", "Role"):
+                for verb in ("create", "bind"):
+                    for name in ("namespaces", "rolebindings", "clusterroles"):
+                        with self.subTest(role=doc["metadata"]["name"], resource=name, verb=verb):
+                            bound_to_hub = any(
+                                binding["roleRef"]["name"] == doc["metadata"]["name"]
+                                and any(subject.get("name") == "orchestration-sa" for subject in binding.get("subjects", []))
+                                for binding in documents if binding["kind"] in ("RoleBinding", "ClusterRoleBinding")
+                            )
+                            self.assertFalse(bound_to_hub and allows(doc, "rbac.authorization.k8s.io" if name != "namespaces" else "", name, verb))
+        self.assertEqual(self.hub_env(documents)["CRUCIBLE_TEAM_NAMESPACE_PROVISIONING"], "false")
 
     def test_engine_roles_keep_direct_workload_permissions(self):
         documents = render()

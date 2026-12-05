@@ -97,6 +97,10 @@ compute:
     # When false, provision compute ClusterRoles and Hub namespace-provisioner access externally.
     # The Hub still receives the namespace template and provisions synced teams.
     create: true
+    # When false, the Hub does not create namespaces or RoleBindings for synced teams. Every team's
+    # namespace must be listed in compute.namespaces, which the chart creates at install. A team
+    # synced without a listed namespace is saved, but its jobs fail.
+    hubManagesNamespaces: true
   sparkDefaults:
     image: ziplineai/spark:nightly
     eventLogDir: ""
