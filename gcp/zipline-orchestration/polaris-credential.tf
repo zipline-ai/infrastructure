@@ -24,9 +24,14 @@ resource "google_secret_manager_secret" "polaris_engine_credential" {
   depends_on = [google_project_service.required]
 }
 
-# External Secrets adds a version on each change and reads the current one to compare.
+# External Secrets reads the secret's metadata, compares the current version and adds a new
+# one on each change; secretVersionManager alone lacks secretmanager.secrets.get.
 resource "google_secret_manager_secret_iam_member" "polaris_engine_credential_eso" {
-  for_each = toset(["roles/secretmanager.secretVersionManager", "roles/secretmanager.secretAccessor"])
+  for_each = toset([
+    "roles/secretmanager.viewer",
+    "roles/secretmanager.secretVersionManager",
+    "roles/secretmanager.secretAccessor",
+  ])
 
   secret_id = google_secret_manager_secret.polaris_engine_credential.id
   role      = each.value
