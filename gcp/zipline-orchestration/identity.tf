@@ -13,7 +13,7 @@ locals {
   cluster_self_link = "https://container.googleapis.com/v1/projects/${local.cloud_args.project_id}/locations/${google_container_cluster.main.location}/clusters/${google_container_cluster.main.name}"
 
   # §7.2 bucket grant map:
-  #   - orchestration/eval get objectAdmin on owned; objectViewer on shared +
+  #   - orchestration (Hub, UI, eval) gets objectAdmin on owned; objectViewer on shared +
   #     additional_data_buckets
   #   - spark gets objectAdmin on owned + additional_data_buckets; objectViewer
   #     on shared + spark-libs
@@ -42,12 +42,6 @@ locals {
     local.cloud_args.additional_flink_readonly_buckets,
   )))
 
-  eval_rw_buckets = local.owned_buckets
-  eval_ro_buckets = distinct(compact(concat(
-    [local.cloud_args.shared_warehouse_bucket],
-    local.cloud_args.additional_data_buckets,
-  )))
-
   polaris_rw_buckets = [local.cloud_args.warehouse_bucket]
 
   # Flatten (gsa, role, bucket) tuples so for_each can iterate them.
@@ -58,8 +52,6 @@ locals {
     [for b in local.spark_ro_buckets : { key = "spark-ro-${b}", gsa = "spark", role = "roles/storage.objectViewer", bucket = b }],
     [for b in local.flink_rw_buckets : { key = "flink-rw-${b}", gsa = "flink", role = "roles/storage.objectAdmin", bucket = b }],
     [for b in local.flink_ro_buckets : { key = "flink-ro-${b}", gsa = "flink", role = "roles/storage.objectViewer", bucket = b }],
-    [for b in local.eval_rw_buckets : { key = "eval-rw-${b}", gsa = "eval", role = "roles/storage.objectAdmin", bucket = b }],
-    [for b in local.eval_ro_buckets : { key = "eval-ro-${b}", gsa = "eval", role = "roles/storage.objectViewer", bucket = b }],
     [for b in local.polaris_rw_buckets : { key = "polaris-rw-${b}", gsa = "polaris", role = "roles/storage.objectAdmin", bucket = b }],
   )
   bucket_bindings_map = { for b in local.bucket_bindings : b.key => b }
@@ -68,7 +60,6 @@ locals {
     orchestration    = google_service_account.orchestration.email
     spark            = google_service_account.spark.email
     flink            = google_service_account.flink.email
-    eval             = google_service_account.eval.email
     polaris          = google_service_account.polaris_storage.email
     external_secrets = google_service_account.external_secrets.email
   }
@@ -95,13 +86,6 @@ resource "google_service_account" "spark" {
 resource "google_service_account" "flink" {
   account_id   = "${local.name_prefix}-flink"
   display_name = "Flink compute execution"
-
-  depends_on = [google_project_service.required]
-}
-
-resource "google_service_account" "eval" {
-  account_id   = "${local.name_prefix}-eval"
-  display_name = "Eval service"
 
   depends_on = [google_project_service.required]
 }
@@ -150,12 +134,6 @@ resource "google_service_account_iam_member" "flink_wi" {
   service_account_id = google_service_account.flink.name
   role               = "roles/iam.workloadIdentityUser"
   member             = "principalSet://iam.googleapis.com/projects/${local.project_number}/locations/global/workloadIdentityPools/${local.wi_pool}/kubernetes.cluster/${local.cluster_self_link}"
-}
-
-resource "google_service_account_iam_member" "eval_wi" {
-  service_account_id = google_service_account.eval.name
-  role               = "roles/iam.workloadIdentityUser"
-  member             = "serviceAccount:${local.wi_pool}[${local.orchestration_namespace}/eval]"
 }
 
 # Polaris runs as the orchestration KSA and impersonates this GSA to mint
@@ -225,20 +203,6 @@ resource "google_project_iam_member" "flink" {
   project = local.cloud_args.project_id
   role    = each.value
   member  = "serviceAccount:${google_service_account.flink.email}"
-}
-
-# Eval GSA roles.
-resource "google_project_iam_member" "eval" {
-  for_each = toset([
-    "roles/bigquery.jobUser",
-    "roles/bigquery.dataViewer",
-    "roles/bigquery.dataEditor",
-    "roles/logging.logWriter",
-  ])
-
-  project = local.cloud_args.project_id
-  role    = each.value
-  member  = "serviceAccount:${google_service_account.eval.email}"
 }
 
 # ---------------------------------------------------------------------------
