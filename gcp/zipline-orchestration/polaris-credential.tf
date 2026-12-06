@@ -24,6 +24,19 @@ resource "google_secret_manager_secret" "polaris_engine_credential" {
   depends_on = [google_project_service.required]
 }
 
+locals {
+  # External Secrets rewrites a pushed secret's labels unless they already match the ones it is
+  # given, which would need secretmanager.secrets.update and fight the provider's attribution
+  # label. Passing the secret's full label set makes the push leave them alone.
+  polaris_engine_credential_push_metadata = {
+    apiVersion = "kubernetes.external-secrets.io/v1alpha1"
+    kind       = "PushSecretMetadata"
+    spec = {
+      labels = google_secret_manager_secret.polaris_engine_credential.effective_labels
+    }
+  }
+}
+
 # External Secrets reads the secret's metadata, compares the current version and adds a new
 # one on each change; secretVersionManager alone lacks secretmanager.secrets.get.
 resource "google_secret_manager_secret_iam_member" "polaris_engine_credential_eso" {

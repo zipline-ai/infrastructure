@@ -61,6 +61,10 @@ run "hub_and_eval_get_a_vault_ref_not_the_polaris_credential" {
     error_message = "The chart must push the credential to the Terraform-managed secret."
   }
   assert {
+    condition     = local.provider_values.polaris.bootstrap.runtimeClient.pushToSecretStore.metadata.kind == "PushSecretMetadata"
+    error_message = "The push must carry the secret's labels so External Secrets has nothing to update."
+  }
+  assert {
     condition     = google_secret_manager_secret.polaris_engine_credential.labels["managed-by"] == "external-secrets"
     error_message = "External Secrets only overwrites secrets labeled managed-by=external-secrets."
   }

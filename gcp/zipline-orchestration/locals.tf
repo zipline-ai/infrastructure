@@ -403,6 +403,7 @@ locals {
           }
           pushToSecretStore = {
             remoteKey = google_secret_manager_secret.polaris_engine_credential.secret_id
+            metadata  = local.polaris_engine_credential_push_metadata
           }
         }
         rbac = {

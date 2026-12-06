@@ -33,8 +33,21 @@ class PolarisCredentialPushTest(unittest.TestCase):
         self.assertEqual(spec["deletionPolicy"], "None")
         self.assertEqual(spec["updatePolicy"], "Replace")
         # The source Secret must exist before the PushSecret, as both are in this release.
+        self.assertNotIn("metadata", spec["data"][0])
         source = next(d for d in docs if d["kind"] == "Secret" and d["metadata"]["name"] == "polaris-client-credentials")
         self.assertIn("OC_CREDENTIAL", source.get("data", {}) or source.get("stringData", {}))
+
+
+    def test_passes_provider_metadata_through(self):
+        metadata = {"apiVersion": "kubernetes.external-secrets.io/v1alpha1", "kind": "PushSecretMetadata",
+                    "spec": {"labels": {"managed-by": "external-secrets", "goog-terraform-provisioned": "true"}}}
+        [push] = push_secrets(render({
+            "bootstrap": {
+                "rbac": {"catalog": {"storage": {"type": "S3"}}},
+                "runtimeClient": {"pushToSecretStore": {"remoteKey": "x", "metadata": metadata}},
+            },
+        }))
+        self.assertEqual(push["spec"]["data"][0]["metadata"], metadata)
 
 
 if __name__ == "__main__":

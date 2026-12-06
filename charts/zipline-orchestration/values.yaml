@@ -332,6 +332,9 @@ polaris:
       pushToSecretStore:
         remoteKey: ""
         refreshInterval: "5m"
+        # Provider-specific PushSecret metadata, passed through as given. On GCP, Terraform sets
+        # the secret's labels here so External Secrets has nothing to update.
+        metadata: {}
     # Principals for systems *outside* Crucible that read Iceberg through the
     # published catalog (`/services/catalog`) — a customer's own training
     # platform, for example. Same mechanism as runtimeClient, with one
