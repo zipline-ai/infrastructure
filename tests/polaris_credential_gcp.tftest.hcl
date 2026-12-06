@@ -69,7 +69,7 @@ run "hub_and_eval_get_a_vault_ref_not_the_polaris_credential" {
     error_message = "External Secrets only overwrites secrets labeled managed-by=external-secrets."
   }
   assert {
-    condition     = toset(keys(google_secret_manager_secret_iam_member.polaris_engine_credential_readers)) == toset(["spark", "flink", "eval"])
-    error_message = "Spark, Flink and eval must be able to read the secret."
+    condition     = toset(keys(google_secret_manager_secret_iam_member.polaris_engine_credential_readers)) == toset(["spark", "flink", "orchestration"])
+    error_message = "Spark, Flink and the orchestration account eval runs as must be able to read the secret."
   }
 }
