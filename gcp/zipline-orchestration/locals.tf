@@ -140,17 +140,11 @@ locals {
   polaris_base_location      = "gs://${local.cloud_args.warehouse_bucket}/polaris/polaris_${local.name_prefix}/"
   polaris_client_secret_name = "polaris-client-credentials"
   polaris_client_secret_key  = "OC_CREDENTIAL"
-  # Hub fills {OC_CREDENTIAL} in team confs for jobs; eval needs it too to read Polaris schemas for
-  # team-scoped catalogs. Optional so pods still start before the Polaris bootstrap writes the secret.
+  # A ref, not the value: the Hub forwards it to jobs whose conf uses {OC_CREDENTIAL}, and jobs and
+  # eval resolve it themselves. With the value on the Hub, it would be filled into job specs.
   polaris_credential_env = {
-    name = "OC_CREDENTIAL"
-    valueFrom = {
-      secretKeyRef = {
-        name     = local.polaris_client_secret_name
-        key      = local.polaris_client_secret_key
-        optional = true
-      }
-    }
+    name  = "OC_CREDENTIAL_VAULT_URI"
+    value = google_secret_manager_secret.polaris_engine_credential.id
   }
 
   hub_metrics_reader   = try(var.orchestration.hub.chronon_metrics_reader, try(var.orchestration.hub.metricsReader, "prometheus"))
@@ -406,6 +400,10 @@ locals {
           credentialsSecret = {
             name = local.polaris_client_secret_name
             key  = local.polaris_client_secret_key
+          }
+          pushToSecretStore = {
+            remoteKey = google_secret_manager_secret.polaris_engine_credential.secret_id
+            metadata  = local.polaris_engine_credential_push_metadata
           }
         }
         rbac = {

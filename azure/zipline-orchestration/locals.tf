@@ -191,6 +191,10 @@ locals {
       ] : []
     }
     service_account_annotations = local.workload_identity_annotations
+    # A ref, not the value: the Hub forwards it to jobs whose conf uses {OC_CREDENTIAL}, and jobs and
+    # eval resolve it themselves. A team env that sets its own OC_CREDENTIAL_VAULT_URI still wins.
+    hub_env  = [local.polaris_credential_env]
+    eval_env = [local.polaris_credential_env]
     runtime_env = [
       { name = "AZURE_REGION", value = local.cloud_args.location },
       { name = "AZURE_TENANT_ID", value = local.tenant_id },
@@ -312,6 +316,11 @@ locals {
         { name = "AZURE_STORAGE_ACCOUNT_NAME", value = local.cloud_args.storage_account_name },
       ]
       bootstrap = {
+        runtimeClient = {
+          pushToSecretStore = {
+            remoteKey = azurerm_key_vault_secret.polaris_engine_credential.name
+          }
+        }
         rbac = {
           catalog = {
             defaultBaseLocation = local.polaris_base_location

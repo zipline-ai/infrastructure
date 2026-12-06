@@ -326,6 +326,15 @@ polaris:
       credentialsSecret:
         name: "polaris-client-credentials"
         key: "OC_CREDENTIAL"
+      # When remoteKey is set, a PushSecret copies the credential to that secret in the External
+      # Secrets store, so jobs can read it from OC_CREDENTIAL_VAULT_URI. The cloud secret must
+      # already exist; the chart never creates or deletes it.
+      pushToSecretStore:
+        remoteKey: ""
+        refreshInterval: "5m"
+        # Provider-specific PushSecret metadata, passed through as given. On GCP, Terraform sets
+        # the secret's labels here so External Secrets has nothing to update.
+        metadata: {}
     # Principals for systems *outside* Crucible that read Iceberg through the
     # published catalog (`/services/catalog`) — a customer's own training
     # platform, for example. Same mechanism as runtimeClient, with one
