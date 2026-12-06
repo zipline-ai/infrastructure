@@ -51,11 +51,12 @@ resource "google_secret_manager_secret_iam_member" "polaris_engine_credential_es
   member    = "serviceAccount:${google_service_account.external_secrets.email}"
 }
 
+# Eval reads it too, as the orchestration account it shares with the Hub (see identity.tf).
 resource "google_secret_manager_secret_iam_member" "polaris_engine_credential_readers" {
   for_each = {
-    spark = google_service_account.spark.email
-    flink = google_service_account.flink.email
-    eval  = google_service_account.eval.email
+    spark         = google_service_account.spark.email
+    flink         = google_service_account.flink.email
+    orchestration = google_service_account.orchestration.email
   }
 
   secret_id = google_secret_manager_secret.polaris_engine_credential.id
