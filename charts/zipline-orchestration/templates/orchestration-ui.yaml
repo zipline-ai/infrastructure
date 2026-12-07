@@ -108,8 +108,6 @@ spec:
               value: {{ include "zipline-orchestration.computeSystemNamespace" . | quote }}
             # Built-in UI log profile for Spark drivers submitted through
             # Crucible. Hub workflow/step logs use the default Loki profiles.
-            - name: LOG_SERVICE_ENGINE_PROFILE
-              value: "crucible-spark"
             - name: PROMETHEUS_QUERY_ENDPOINT
               value: "{{ .Values.prometheus.queryEndpoint }}"
             - name: PROMETHEUS_NAMESPACE

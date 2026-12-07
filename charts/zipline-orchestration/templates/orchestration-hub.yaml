@@ -81,7 +81,7 @@ spec:
               value: "https://{{ .Values.ingress.hub.host }}{{ if ne (.Values.ingress.hub.path | default "/") "/" }}{{ .Values.ingress.hub.path }}{{ end }}"
             {{- end }}
             - name: IN_CLUSTER_COMPUTE_ENABLED
-              value: "true"
+              value: "false"
             - name: CRUCIBLE_DEFAULT_NAMESPACE
               value: {{ include "zipline-orchestration.computeJobNamespace" . | quote }}
             - name: CRUCIBLE_SPARK_IMAGE
