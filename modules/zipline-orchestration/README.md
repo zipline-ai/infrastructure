@@ -49,6 +49,34 @@ are unchanged.
 Teams still sync, but a team without a listed namespace cannot run jobs.
 Requires a Hub image that reads `CRUCIBLE_TEAM_NAMESPACE_PROVISIONING`.
 
+## Supply an existing Polaris token signing Secret
+
+The bundled AWS, existing EKS, Azure, and GKE roots generate the signing key
+and pass it to this module. On upgrade, their Terraform state moves preserve
+the existing key. Review the plan before applying and verify that it shows
+the key moving to the new module address.
+
+If you call this shared module directly, you can pass the signing key output
+from `../zipline-polaris-token-broker-key` or point the module at an existing
+Secret. To use an existing Secret, add this argument to the module call.
+
+```hcl
+polaris_token_broker = {
+  existing_secret_name = "polaris-token-broker"
+}
+```
+
+Create the Secret in the Helm release namespace with `private.pem` containing
+the PKCS#8 RSA private key and `public.pem` containing the matching X.509
+SubjectPublicKeyInfo public key.
+
+If Terraform already manages the same Secret, remove its resource instance
+from state before changing the input. Use `terraform state list` to find the
+full address ending in `kubernetes_secret_v1.polaris_token_broker[0]`,
+including the module prefix, and pass that address to `terraform state rm`.
+Then set `existing_secret_name` and verify the plan preserves the Secret.
+Keep the same key pair if previously issued tokens must remain valid.
+
 ## Data Explorer
 
 Data Explorer is disabled by default. Add this field to the existing
