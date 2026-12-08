@@ -228,6 +228,45 @@ Set `orchestration.sandbox.image` to the Sandbox repository and
 `orchestration.sandbox.egress.image` to the full egress proxy image reference
 when you deploy Sandbox.
 
+## Use an existing Spark webhook TLS Secret
+
+Create a Secret in the Helm release namespace before enabling this mode.
+The Secret must contain `ca.crt` (the PEM CA certificate), `tls.crt` (the PEM
+server certificate), and `tls.key` (the PEM PKCS#1 RSA private key with a
+`BEGIN RSA PRIVATE KEY` header).
+
+Include the webhook Service DNS name in the server certificate's subject
+alternative names. Use `<service-name>.<release-namespace>.svc`. With the
+default release name and namespace, this is
+`zipline-orchestration-spark-operator-webhook-svc.zipline-system.svc`.
+If you customize the release or Spark operator name, check the Service name
+in the rendered manifests before issuing the certificate.
+
+Add this map to the existing `orchestration.extra_values` list in your
+`.tfvars`. Replace `<base64-encoded PEM CA certificate>` with the base64
+encoding of the same PEM CA certificate stored under `ca.crt` in the Secret.
+
+```hcl
+extra_values = [{
+  "spark-operator" = {
+    webhook     = { enable = false }
+    certManager = { enable = false }
+  }
+  sparkOperatorWebhook = {
+    externalCert = {
+      enabled    = true
+      secretName = "spark-webhook-tls"
+      caBundle   = "<base64-encoded PEM CA certificate>"
+    }
+  }
+}]
+```
+
+The parent chart supplies the replacement webhook and grants it permission to
+read the named Secret. The webhook reads the Secret at startup. After renewing
+the server certificate with the same CA, restart the webhook Deployment so it
+reads the updated Secret. If the CA changes, update `caBundle` as well.
+
 ## Use a client-managed Loki-compatible backend
 
 Merge the following into your existing AWS, Azure, or GKE `.tfvars`:
