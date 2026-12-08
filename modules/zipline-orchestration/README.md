@@ -261,8 +261,10 @@ You can supply either Secret independently. Omit the other
 - The bootstrap Secret's `credentials` key contains one line in the form
   `realm,client-id,client-secret`.
 - The runtime Secret's `OC_CREDENTIAL` key contains `client_id:client_secret`.
-  Provision the configured runtime principal and its matching credential in
-  Polaris first. The bootstrap job checks that the credential can obtain a token.
+  On a fresh install, the bootstrap job creates the configured runtime principal
+  (default `chronon`) and sets its credential in Polaris from the Secret. On later
+  runs, it checks whether the credential can obtain a token and resets it if needed.
+  Keep Polaris's `ENABLE_CREDENTIAL_RESET` feature enabled (the default).
   Keep the runtime Secret name and key shown here when using the AWS or GCP
   wrapper, which configures its credential export using those defaults.
 
