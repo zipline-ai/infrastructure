@@ -108,6 +108,11 @@ locals {
   }
   install = merge(local.install_defaults, try(local.orchestration.install, {}))
 
+  polaris_token_broker = {
+    create_secret = var.polaris_token_broker.existing_secret_name == ""
+    secret_name   = var.polaris_token_broker.existing_secret_name != "" ? var.polaris_token_broker.existing_secret_name : "polaris-token-broker"
+  }
+
   images_file = jsondecode(file("${path.module}/../../images.json"))
   registry    = trimsuffix(trimspace(try(local.orchestration_input.registry, "")), "/")
   # Same layout `zipline admin install --images-file` writes: images under their
@@ -970,7 +975,7 @@ locals {
 
     polaris = {
       tokenBroker = {
-        secretName = kubernetes_secret_v1.polaris_token_broker.metadata[0].name
+        secretName = local.polaris_token_broker.secret_name
       }
     }
   }
@@ -1081,21 +1086,22 @@ resource "kubernetes_secret_v1" "docker_hub_creds" {
 }
 
 # Polaris signs OAuth tokens with a shared RSA key pair so all replicas and
-# restarts validate previously issued tokens. The private key lives in Terraform state.
-resource "tls_private_key" "polaris_token_broker" {
-  algorithm = "RSA"
-  rsa_bits  = 4096
-}
-
+# restarts validate previously issued tokens. The key pair comes from the caller
+# (modules/zipline-polaris-token-broker-key generates one, and its private key lives
+# in Terraform state), or the caller names a Secret that exists already and this
+# module creates nothing. The key is generated outside this module so that it does
+# not need the tls provider.
 resource "kubernetes_secret_v1" "polaris_token_broker" {
+  count = local.polaris_token_broker.create_secret ? 1 : 0
+
   metadata {
     name      = "polaris-token-broker"
     namespace = local.install.namespace
   }
 
   data = {
-    "private.pem" = tls_private_key.polaris_token_broker.private_key_pem_pkcs8
-    "public.pem"  = tls_private_key.polaris_token_broker.public_key_pem
+    "private.pem" = var.polaris_token_broker.private_key_pem
+    "public.pem"  = var.polaris_token_broker.public_key_pem
   }
 
   depends_on = [kubernetes_namespace_v1.this]
