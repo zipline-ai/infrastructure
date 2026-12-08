@@ -6,7 +6,7 @@ orchestration = {
     customer_name   = "example"
     artifact_prefix = "s3://example-zipline-artifacts"
     zipline_version = "nightly"
-    deploy_fetcher  = false
+    deploy_fetcher  = true
   }
 
   install = {
@@ -55,12 +55,25 @@ orchestration = {
     image = "ziplineai/eval-aws"
   }
 
-  hub_env = [{
-    name = "OC_CREDENTIAL"
-    valueFrom = {
-      secretKeyRef = { name = "polaris-client-credentials", key = "OC_CREDENTIAL", optional = true }
-    }
-  }]
+  # Use the same DynamoDB table prefix and TTL setting for Hub jobs and Fetcher.
+  hub_env = [
+    { name = "KV_TABLE_PREFIX", value = "EXAMPLE_" },
+    { name = "KV_ENABLE_TTL", value = "true" },
+    {
+      name = "OC_CREDENTIAL"
+      valueFrom = {
+        secretKeyRef = { name = "polaris-client-credentials", key = "OC_CREDENTIAL", optional = true }
+      }
+    },
+  ]
+
+  fetcher_env = [
+    { name = "PROVIDER", value = "AWS" },
+    { name = "KV_STORE_TYPE", value = "dynamodb" },
+    { name = "KV_TABLE_PREFIX", value = "EXAMPLE_" },
+    { name = "KV_ENABLE_TTL", value = "true" },
+    { name = "AWS_STS_REGIONAL_ENDPOINTS", value = "regional" },
+  ]
 
   eval_env = [{
     name = "OC_CREDENTIAL"
