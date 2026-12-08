@@ -1,0 +1,8 @@
+{{- $spark := index .Subcharts "spark-operator" }}
+{{- $webhook := $spark.Values.webhook | default dict }}
+{{- $externalTLS := $webhook.externalTLS | default dict }}
+{{- if $externalTLS.enabled }}
+{{- if ne (index ($spark.Chart.Annotations | default dict) "zipline.ai/external-webhook-tls") "true" }}
+{{- fail "spark-operator.webhook.externalTLS requires the bundled Spark operator chart patch" }}
+{{- end }}
+{{- end }}

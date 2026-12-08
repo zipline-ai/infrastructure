@@ -1,0 +1,147 @@
+diff --git a/Chart.yaml b/Chart.yaml
+index 1202329..a6c438e 100644
+--- a/Chart.yaml
++++ b/Chart.yaml
+@@ -1,2 +1,4 @@
+ apiVersion: v2
++annotations:
++  zipline.ai/external-webhook-tls: "true"
+ appVersion: 2.5.0
+diff --git a/templates/webhook/_helpers.tpl b/templates/webhook/_helpers.tpl
+index d388742..4af92f5 100644
+--- a/templates/webhook/_helpers.tpl
++++ b/templates/webhook/_helpers.tpl
+@@ -82,4 +82,8 @@ Create the name of the secret to be used by webhook
+ {{- define "spark-operator.webhook.secretName" -}}
++{{- if .Values.webhook.externalTLS.enabled -}}
++{{- required "webhook.externalTLS.secretName is required" .Values.webhook.externalTLS.secretName -}}
++{{- else -}}
+ {{ include "spark-operator.webhook.name" . }}-certs
+ {{- end -}}
++{{- end -}}
+
+diff --git a/templates/webhook/deployment.yaml b/templates/webhook/deployment.yaml
+index 1b56ccf..6b609b5 100644
+--- a/templates/webhook/deployment.yaml
++++ b/templates/webhook/deployment.yaml
+@@ -16,2 +16,11 @@ limitations under the License.
+
++{{- $externalTLS := .Values.webhook.externalTLS }}
++{{- if $externalTLS.enabled }}
++{{- if not .Values.webhook.enable }}
++{{- fail "webhook.externalTLS.enabled requires webhook.enable=true" }}
++{{- end }}
++{{- if .Values.certManager.enable }}
++{{- fail "webhook.externalTLS.enabled requires certManager.enable=false" }}
++{{- end }}
++{{- end }}
+ {{- if .Values.webhook.enable }}
+@@ -36,3 +45,7 @@ spec:
+       {{- end }}
+-      {{- with .Values.webhook.annotations }}
++      {{- $annotations := deepCopy (.Values.webhook.annotations | default dict) }}
++      {{- if $externalTLS.enabled }}
++      {{- $_ := set $annotations "zipline.ai/webhook-ca-bundle-sha256" (required "webhook.externalTLS.caBundle is required" $externalTLS.caBundle | sha256sum) }}
++      {{- end }}
++      {{- with $annotations }}
+       annotations:
+@@ -73,3 +86,3 @@ spec:
+         {{- end }}
+-        {{- if .Values.certManager.enable }}
++        {{- if or .Values.certManager.enable $externalTLS.enabled }}
+         - --enable-cert-manager=true
+diff --git a/templates/webhook/mutatingwebhookconfiguration.yaml b/templates/webhook/mutatingwebhookconfiguration.yaml
+index c9dd498..bbd5be8 100644
+--- a/templates/webhook/mutatingwebhookconfiguration.yaml
++++ b/templates/webhook/mutatingwebhookconfiguration.yaml
+@@ -31,2 +31,5 @@ webhooks:
+   clientConfig:
++    {{- if .Values.webhook.externalTLS.enabled }}
++    caBundle: {{ required "webhook.externalTLS.caBundle is required" .Values.webhook.externalTLS.caBundle | quote }}
++    {{- end }}
+     service:
+@@ -66,2 +69,5 @@ webhooks:
+   clientConfig:
++    {{- if .Values.webhook.externalTLS.enabled }}
++    caBundle: {{ required "webhook.externalTLS.caBundle is required" .Values.webhook.externalTLS.caBundle | quote }}
++    {{- end }}
+     service:
+@@ -98,2 +104,5 @@ webhooks:
+   clientConfig:
++    {{- if .Values.webhook.externalTLS.enabled }}
++    caBundle: {{ required "webhook.externalTLS.caBundle is required" .Values.webhook.externalTLS.caBundle | quote }}
++    {{- end }}
+     service:
+@@ -130,2 +139,5 @@ webhooks:
+   clientConfig:
++    {{- if .Values.webhook.externalTLS.enabled }}
++    caBundle: {{ required "webhook.externalTLS.caBundle is required" .Values.webhook.externalTLS.caBundle | quote }}
++    {{- end }}
+     service:
+diff --git a/templates/webhook/rbac.yaml b/templates/webhook/rbac.yaml
+index 6efb5d9..d480f08 100644
+--- a/templates/webhook/rbac.yaml
++++ b/templates/webhook/rbac.yaml
+@@ -38,2 +38,3 @@ rules:
+   - patch
++{{- if not .Values.webhook.externalTLS.enabled }}
+ - apiGroups:
+@@ -56,2 +57,3 @@ rules:
+   - update
++{{- end }}
+ {{- if not .Values.spark.jobNamespaces | or (has "" .Values.spark.jobNamespaces) }}
+@@ -94,2 +96,3 @@ metadata:
+ rules:
++{{- if not .Values.webhook.externalTLS.enabled }}
+ - apiGroups:
+@@ -100,2 +103,3 @@ rules:
+   - create
++{{- end }}
+ - apiGroups:
+@@ -105,6 +109,8 @@ rules:
+   resourceNames:
+-  - {{ include "spark-operator.webhook.secretName" . }}
++  - {{ include "spark-operator.webhook.secretName" . | quote }}
+   verbs:
+   - get
++  {{- if not .Values.webhook.externalTLS.enabled }}
+   - update
++  {{- end }}
+ {{- if .Values.webhook.leaderElection.enable }}
+diff --git a/templates/webhook/validatingwebhookconfiguration.yaml b/templates/webhook/validatingwebhookconfiguration.yaml
+index dd3af46..bea02d7 100644
+--- a/templates/webhook/validatingwebhookconfiguration.yaml
++++ b/templates/webhook/validatingwebhookconfiguration.yaml
+@@ -31,2 +31,5 @@ webhooks:
+   clientConfig:
++    {{- if .Values.webhook.externalTLS.enabled }}
++    caBundle: {{ required "webhook.externalTLS.caBundle is required" .Values.webhook.externalTLS.caBundle | quote }}
++    {{- end }}
+     service:
+@@ -63,2 +66,5 @@ webhooks:
+   clientConfig:
++    {{- if .Values.webhook.externalTLS.enabled }}
++    caBundle: {{ required "webhook.externalTLS.caBundle is required" .Values.webhook.externalTLS.caBundle | quote }}
++    {{- end }}
+     service:
+@@ -95,2 +101,5 @@ webhooks:
+   clientConfig:
++    {{- if .Values.webhook.externalTLS.enabled }}
++    caBundle: {{ required "webhook.externalTLS.caBundle is required" .Values.webhook.externalTLS.caBundle | quote }}
++    {{- end }}
+     service:
+diff --git a/values.yaml b/values.yaml
+index bcf107f..6dccfad 100644
+--- a/values.yaml
++++ b/values.yaml
+@@ -286,2 +286,10 @@ controller:
+ webhook:
++  # Use a pre-existing TLS Secret in the release namespace. Requires webhook.enable
++  # and must be used with certManager.enable=false.
++  externalTLS:
++    enabled: false
++    secretName: ""
++    # Base64-encoded PEM CA certificate used to sign the server certificate.
++    caBundle: ""
++
+   # -- Specifies whether to enable webhook.
