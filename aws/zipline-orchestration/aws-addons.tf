@@ -142,35 +142,32 @@ resource "helm_release" "aws_load_balancer_controller" {
     }
   })]
 
-  set {
-    name  = "clusterName"
-    value = aws_eks_cluster.main.name
-  }
-
-  set {
-    name  = "serviceAccount.create"
-    value = "true"
-  }
-
-  set {
-    name  = "serviceAccount.name"
-    value = "aws-load-balancer-controller"
-  }
-
-  set {
-    name  = "serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn"
-    value = aws_iam_role.aws_lb_controller.arn
-  }
-
-  set {
-    name  = "region"
-    value = local.cloud_args.region
-  }
-
-  set {
-    name  = "vpcId"
-    value = local.resolved_vpc_id
-  }
+  set = [
+    {
+      name  = "clusterName"
+      value = aws_eks_cluster.main.name
+    },
+    {
+      name  = "serviceAccount.create"
+      value = "true"
+    },
+    {
+      name  = "serviceAccount.name"
+      value = "aws-load-balancer-controller"
+    },
+    {
+      name  = "serviceAccount.annotations.eks\\.amazonaws\\.com/role-arn"
+      value = aws_iam_role.aws_lb_controller.arn
+    },
+    {
+      name  = "region"
+      value = local.cloud_args.region
+    },
+    {
+      name  = "vpcId"
+      value = local.resolved_vpc_id
+    },
+  ]
 
   depends_on = [
     aws_eks_node_group.default,
