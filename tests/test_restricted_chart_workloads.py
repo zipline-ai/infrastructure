@@ -61,9 +61,9 @@ class RestrictedChartWorkloadsTest(unittest.TestCase):
     def test_cost_export_spark_pods_pass_restricted(self):
         app = next(d for d in render() if d.get("kind") == "ScheduledSparkApplication")["spec"]["template"]
         for role in ("driver", "executor"):
-            self.assertTrue(restricted(app[role]["podSecurityContext"], app[role]["securityContext"]), role)
-        for init in app["driver"].get("initContainers", []):
-            self.assertTrue(restricted(app["driver"]["podSecurityContext"], init["securityContext"]), init["name"])
+            pod = app[role]["template"]["spec"]
+            for c in pod["containers"] + pod.get("initContainers", []):
+                self.assertTrue(restricted(pod["securityContext"], c["securityContext"]), f'{role}/{c["name"]}')
 
 
 if __name__ == "__main__":
