@@ -276,6 +276,8 @@ polaris:
       # <realm>,<client-id>,<client-secret>
       name: "polaris-bootstrap-credentials"
       key: "credentials"
+      # false: the Secret exists already. The chart renders no Secret, no generated value and no lookup.
+      create: true
     resources:
       requests:
         cpu: "100m"
@@ -326,6 +328,10 @@ polaris:
       credentialsSecret:
         name: "polaris-client-credentials"
         key: "OC_CREDENTIAL"
+        # false: the Secret exists already and holds client_id:client_secret. The chart renders no
+        # Secret, no generated value and no lookup, and the bootstrap job verifies that Polaris accepts
+        # the credential. Provision the runtime principal and credential in Polaris first.
+        create: true
       # When remoteKey is set, a PushSecret copies the credential to that secret in the External
       # Secrets store, so jobs can read it from OC_CREDENTIAL_VAULT_URI. The cloud secret must
       # already exist; the chart never creates or deletes it.
