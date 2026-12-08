@@ -718,6 +718,20 @@ spark-operator:
     rbac:
       create: false
 
+# Spark operator webhook with a TLS Secret that you supply (templates/spark-operator-webhook-external-cert.yaml).
+# Off by default: the subchart webhook (self-signed, it patches its own webhook configurations) runs as before.
+# To use: set spark-operator.webhook.enable=false and externalCert.enabled=true. The chart renders no
+# Secret, Issuer or Certificate, and gives the webhook no right on webhook configurations or Secret writes.
+sparkOperatorWebhook:
+  externalCert:
+    enabled: false
+    # Existing Secret in the release namespace with keys ca.crt, tls.crt and tls.key. The server certificate
+    # must be valid for <fullname>-spark-operator-webhook-svc.<release namespace>.svc. tls.key must be PKCS#1
+    # ("BEGIN RSA PRIVATE KEY"); the webhook exits on a PKCS#8 key. The webhook reads the Secret at start.
+    secretName: ""
+    # Base64 of the PEM CA certificate that signed tls.crt (the caBundle field of the webhook configurations).
+    caBundle: ""
+
 # Node-pool autoscaler limits for the monitor's Node Pools section. GKE only: the exporter reads
 # kube-system/cluster-autoscaler-status, which Karpenter-based clusters do not have, so it is
 # disabled by default and switched on through GCP provider values.
