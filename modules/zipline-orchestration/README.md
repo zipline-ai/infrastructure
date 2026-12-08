@@ -49,6 +49,27 @@ are unchanged.
 Teams still sync, but a team without a listed namespace cannot run jobs.
 Requires a Hub image that reads `CRUCIBLE_TEAM_NAMESPACE_PROVISIONING`.
 
+## Scope compute RBAC to individual namespaces
+
+When the chart manages compute RBAC, set
+`orchestration.compute.hub_manages_namespaces = false` and list every team's
+namespace in `orchestration.compute.namespaces`. Then add this map to
+`orchestration.extra_values`.
+
+```hcl
+extra_values = [{
+  compute = {
+    rbac = { namespaced = true }
+  }
+}]
+```
+
+The chart creates a Role and RoleBinding for the Spark driver, Flink JobManager,
+and compute submitter in each listed namespace. The Flink JobManager can read
+Deployments and the operator manages them. Keep
+`orchestration.compute.rbac_create` enabled so the chart creates the bindings.
+Add new team namespaces to the list before those teams submit jobs.
+
 ## Data Explorer
 
 Data Explorer is disabled by default. Add this field to the existing
