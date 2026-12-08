@@ -49,6 +49,20 @@ are unchanged.
 Teams still sync, but a team without a listed namespace cannot run jobs.
 Requires a Hub image that reads `CRUCIBLE_TEAM_NAMESPACE_PROVISIONING`.
 
+## Upgrade to Helm provider v3
+
+The orchestration and add-ons modules require `hashicorp/helm` 3.x. The
+bundled AWS, existing EKS, Azure, and GKE roots already declare and configure
+v3. In the root that manages your release, run `terraform init -upgrade`
+(or `tofu init -upgrade`) to update the provider lock file, then review a
+plan before applying to an existing release.
+
+If you call either shared module from your own root, allow Helm provider 3.x
+in that root's provider constraints and migrate any Helm provider
+configuration and resources in that root. Helm v3 uses a `kubernetes = { ... }`
+object, a `registries = [...]` list, and `set = [...]` lists on releases.
+See the [Helm provider v3 upgrade guide](https://registry.terraform.io/providers/hashicorp/helm/latest/docs/guides/v3-upgrade-guide).
+
 ## Data Explorer
 
 Data Explorer is disabled by default. Add this field to the existing
