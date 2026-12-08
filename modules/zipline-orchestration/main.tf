@@ -106,7 +106,13 @@ locals {
     cleanup_on_fail       = false
     dependency_update     = false
   }
-  install = merge(local.install_defaults, try(local.orchestration.install, {}))
+  # Restricted Pod Security by default. Merged under the caller's labels so adding a label keeps it;
+  # setting the enforce key explicitly overrides it.
+  restricted_namespace_labels = { "pod-security.kubernetes.io/enforce" = "restricted" }
+  install_input               = try(local.orchestration.install, {})
+  install = merge(local.install_defaults, local.install_input, {
+    namespace_labels = merge(local.restricted_namespace_labels, try(local.install_input.namespace_labels, {}))
+  })
 
   images_file = jsondecode(file("${path.module}/../../images.json"))
   registry    = trimsuffix(trimspace(try(local.orchestration_input.registry, "")), "/")
@@ -158,8 +164,7 @@ locals {
   }
 
   data_explorer_enabled = try(local.orchestration.data_explorer.enabled, false)
-  # StarRocks runs as non-root when its namespace requires it. Existing volumes are owned by root, so
-  # this is not the default.
+  # StarRocks runs as non-root when its namespace requires it, which is the default.
   starrocks_restricted = try(
     local.orchestration.data_explorer.restricted_pod_security,
     lookup(local.install.namespace_labels, "pod-security.kubernetes.io/enforce", "") == "restricted",
@@ -726,7 +731,11 @@ locals {
     service_account         = {}
     image_prepull_overrides = {}
   }
-  compute                           = merge(local.compute_defaults, try(local.orchestration.compute, {}))
+  compute = merge(local.compute_defaults, try(local.orchestration.compute, {}), {
+    namespace_defaults = merge(try(local.orchestration.compute.namespace_defaults, {}), {
+      labels = merge(local.restricted_namespace_labels, try(local.orchestration.compute.namespace_defaults.labels, {}))
+    })
+  })
   compute_object_store_bucket_input = try(local.compute.object_store.bucket, "")
   compute_object_store_bucket       = local.compute_object_store_bucket_input == null ? "" : tostring(local.compute_object_store_bucket_input)
 
