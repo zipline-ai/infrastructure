@@ -18,7 +18,7 @@ CHART = ROOT / "charts/zipline-orchestration"
 TERRAFORM = os.environ.get("TERRAFORM") or shutil.which("tofu") or shutil.which("terraform")
 
 
-def render(cost_export):
+def render(cost_export, extra=None):
     values = {
         "global": {"customer_name": "test", "artifact_prefix": "gs://test-artifacts", "version": "1.2.3"},
         "database": {"host": "postgres"},
@@ -26,6 +26,7 @@ def render(cost_export):
         "polaris": {"bootstrap": {"rbac": {"catalog": {"storage": {"type": "GCS"}}}}},
         "orchestration": {"hub": {"image": "hub", "verticleClass": "test"}, "eval": {"image": "eval"}},
         "costExport": cost_export,
+        **(extra or {}),
     }
     result = subprocess.run(
         ["helm", "template", "test", str(CHART), "-n", "zipline-system", "-f", "-"],
@@ -71,6 +72,14 @@ class CostExportChartTest(unittest.TestCase):
         self.assertLessEqual(set(app["driver"]), {"serviceAccount", "cores", "memory", "labels", "template"})
         self.assertLessEqual(set(app["executor"]), {"instances", "cores", "memory", "template"})
         self.assertNotIn("volumes", app)
+
+    def test_waits_for_the_webhook_when_it_is_on(self):
+        docs = render(ENABLED, {"spark-operator": {"webhook": {"enable": True}}})
+        for kind, name, weight in [("Job", "cost-export-webhook-gate", 1),
+                                   ("ScheduledSparkApplication", "cost-export", 2)]:
+            annotations = find(docs, kind, name)["metadata"]["annotations"]
+            self.assertEqual(annotations["helm.sh/hook"], "post-install,post-upgrade,post-rollback")
+            self.assertEqual(int(annotations["helm.sh/hook-weight"]), weight)
 
     def test_driver_pod_template(self):
         node = {"nodeSelector": {"pool": "spark"}, "tolerations": [{"key": "spark", "operator": "Exists"}]}

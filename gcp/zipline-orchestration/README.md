@@ -133,7 +133,7 @@ shape.
 | `orchestration.install.release_name` | `zipline-orchestration` | You need a different Helm release name. |
 | `orchestration.install.namespace` | `zipline-system` | You install Zipline into a different namespace. |
 | `orchestration.install.create_namespace` | `true` | The namespace is created outside Terraform. |
-| `orchestration.install.namespace_labels` | `{"pod-security.kubernetes.io/enforce" = "restricted"}` (merged under yours) | The namespace needs labels such as admission or ownership metadata. |
+| `orchestration.install.namespace_labels` | `{"pod-security.kubernetes.io/enforce" = "restricted"}`, or `"baseline"` when `conf_repo.url` is set (merged under yours) | The namespace needs labels such as admission or ownership metadata. |
 | `orchestration.install.namespace_annotations` | `{}` | The namespace needs annotations. |
 | `orchestration.install.helm_wait` | `true` | You want to disable Helm waiting during iterative development. |
 | `orchestration.install.helm_timeout` | `300` | The release needs more or less time to become ready. |

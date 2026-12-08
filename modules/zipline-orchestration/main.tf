@@ -110,8 +110,11 @@ locals {
   # setting the enforce key explicitly overrides it.
   restricted_namespace_labels = { "pod-security.kubernetes.io/enforce" = "restricted" }
   install_input               = try(local.orchestration.install, {})
+  # The sandbox runs each user's code as a separate Unix user, switching through a binary with file
+  # capabilities. Restricted disables those, so Zipline's namespace defaults to Baseline with it on.
+  install_enforce_labels = local.conf_repo_enabled ? { "pod-security.kubernetes.io/enforce" = "baseline" } : local.restricted_namespace_labels
   install = merge(local.install_defaults, local.install_input, {
-    namespace_labels = merge(local.restricted_namespace_labels, try(local.install_input.namespace_labels, {}))
+    namespace_labels = merge(local.install_enforce_labels, try(local.install_input.namespace_labels, {}))
   })
 
   images_file = jsondecode(file("${path.module}/../../images.json"))

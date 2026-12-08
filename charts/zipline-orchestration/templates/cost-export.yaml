@@ -81,6 +81,8 @@ metadata:
     {{- $labels | nindent 4 }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade,post-rollback
+    # After cost-export-webhook-gate, which renders only when the Spark operator webhook is on.
+    "helm.sh/hook-weight": "2"
     "helm.sh/hook-delete-policy": before-hook-creation
     checksum/script: {{ printf "%s%s" (.Files.Get "files/cost-export.py") (.Files.Get "files/cost-export-init.py") | sha256sum }}
 spec:
