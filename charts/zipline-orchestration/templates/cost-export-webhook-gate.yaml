@@ -63,9 +63,14 @@ spec:
       {{- toYaml . | nindent 8 }}
       {{- end }}
       restartPolicy: Never
+      securityContext:
+        {{- include "zipline-orchestration.restrictedPodSecurityContext" . | nindent 8 }}
       containers:
       - name: wait-for-spark-webhook
         image: {{ $ce.kubectlImage | quote }}
+        securityContext:
+          {{- include "zipline-orchestration.restrictedContainerSecurityContext" . | nindent 10 }}
+          runAsUser: 10000
         command:
         - /bin/sh
         - -c

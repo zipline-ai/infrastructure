@@ -3,6 +3,10 @@
 {{- $name := "cost-export" }}
 {{- $labels := include "zipline-orchestration.labels" . }}
 {{- $sparkServiceAccount := .Values.compute.serviceAccount.sparkName }}
+{{- $sparkOverrides := (.Values.compute.podSecurity | default dict).spark | default dict }}
+{{- $sparkSecurity := dict
+  "pod" (mergeOverwrite (include "zipline-orchestration.restrictedPodSecurityContext" . | fromYaml) (deepCopy ($sparkOverrides.pod | default dict)))
+  "container" (mergeOverwrite (include "zipline-orchestration.restrictedContainerSecurityContext" . | fromYaml) (deepCopy ($sparkOverrides.container | default dict))) }}
 {{- $runtimeClient := default dict .Values.polaris.bootstrap.runtimeClient }}
 {{- $credentialSecret := default dict $runtimeClient.credentialsSecret }}
 {{- $credentialSecretName := default "polaris-client-credentials" $credentialSecret.name }}
@@ -147,6 +151,11 @@ spec:
         emptyDir: {}
     driver:
       serviceAccount: {{ $sparkServiceAccount }}
+      # The same contexts the Hub puts on Spark job pods, so the driver runs in a Restricted namespace.
+      podSecurityContext:
+        {{- $sparkSecurity.pod | toYaml | nindent 8 }}
+      securityContext:
+        {{- $sparkSecurity.container | toYaml | nindent 8 }}
       cores: {{ $ce.driver.cores }}
       memory: {{ $ce.driver.memory | quote }}
       priorityClassName: {{ $ce.priorityClassName }}
@@ -165,6 +174,8 @@ spec:
       initContainers:
         - name: init
           image: {{ include "zipline-orchestration.sparkImage" . | quote }}
+          securityContext:
+            {{- $sparkSecurity.container | toYaml | nindent 12 }}
           command: ["python3", "/opt/cost-export/cost-export-init.py"]
           env:
             - name: ENGINE_JAR
@@ -197,4 +208,8 @@ spec:
       instances: 1
       cores: 1
       memory: 1g
+      podSecurityContext:
+        {{- $sparkSecurity.pod | toYaml | nindent 8 }}
+      securityContext:
+        {{- $sparkSecurity.container | toYaml | nindent 8 }}
 {{- end }}
