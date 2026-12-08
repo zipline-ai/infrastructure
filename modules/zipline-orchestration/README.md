@@ -228,6 +228,44 @@ Set `orchestration.sandbox.image` to the Sandbox repository and
 `orchestration.sandbox.egress.image` to the full egress proxy image reference
 when you deploy Sandbox.
 
+## Supply existing Polaris credential Secrets
+
+Create the Secrets in the Helm release namespace before applying the deployment.
+In your `.tfvars`, add this map to the existing `orchestration.extra_values`
+list. Each `create = false` tells the chart to use the named Secret.
+
+```hcl
+extra_values = [{
+  polaris = {
+    bootstrap = {
+      credentialsSecret = {
+        create = false
+        name   = "polaris-bootstrap-credentials"
+        key    = "credentials"
+      }
+      runtimeClient = {
+        credentialsSecret = {
+          create = false
+          name   = "polaris-client-credentials"
+          key    = "OC_CREDENTIAL"
+        }
+      }
+    }
+  }
+}]
+```
+
+You can supply either Secret independently. Omit the other
+`credentialsSecret` block to keep chart-managed creation for that Secret.
+
+- The bootstrap Secret's `credentials` key contains one line in the form
+  `realm,client-id,client-secret`.
+- The runtime Secret's `OC_CREDENTIAL` key contains `client_id:client_secret`.
+  Provision the configured runtime principal and its matching credential in
+  Polaris first. The bootstrap job checks that the credential can obtain a token.
+  Keep the runtime Secret name and key shown here when using the AWS or GCP
+  wrapper, which configures its credential export using those defaults.
+
 ## Use a client-managed Loki-compatible backend
 
 Merge the following into your existing AWS, Azure, or GKE `.tfvars`:
