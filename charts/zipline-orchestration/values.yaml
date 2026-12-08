@@ -704,6 +704,10 @@ prometheus:
 
 spark-operator:
   enabled: true
+  # The Hub and the cost export set pod fields through pod templates, so the webhook and its
+  # certificate are not needed. Any other SparkApplication must use pod templates too.
+  webhook:
+    enable: false
   controller:
     replicas: 2
     workers: 20

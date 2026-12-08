@@ -38,6 +38,10 @@ def find(docs, kind, name):
     return next(d for d in docs if d["kind"] == kind and d["metadata"]["name"] == name)
 
 
+def driver_pod(docs):
+    return find(docs, "ScheduledSparkApplication", "cost-export")["spec"]["template"]["driver"]["template"]["spec"]
+
+
 ENABLED = {
     "enabled": True,
     "cloud": "gcp",
@@ -54,11 +58,34 @@ class CostExportChartTest(unittest.TestCase):
 
     def test_hooks_also_run_on_rollback(self):
         docs = render(ENABLED)
-        for kind, name, weight in [("Job", "cost-export-webhook-gate", "1"),
-                                   ("ScheduledSparkApplication", "cost-export", "2")]:
-            annotations = find(docs, kind, name)["metadata"]["annotations"]
-            self.assertEqual(annotations["helm.sh/hook"], "post-install,post-upgrade,post-rollback")
-            self.assertEqual(annotations["helm.sh/hook-weight"], weight)
+        annotations = find(docs, "ScheduledSparkApplication", "cost-export")["metadata"]["annotations"]
+        self.assertEqual(annotations["helm.sh/hook"], "post-install,post-upgrade,post-rollback")
+
+    def test_needs_no_spark_operator_webhook(self):
+        docs = render(ENABLED)
+        self.assertEqual([d["metadata"]["name"] for d in docs if "webhook" in d["metadata"]["name"]
+                          and "spark" in d["metadata"]["name"]], [])
+        self.assertFalse(any(d["metadata"]["name"] == "cost-export-webhook-gate" for d in docs))
+        app = find(docs, "ScheduledSparkApplication", "cost-export")["spec"]["template"]
+        # The operator passes these to spark-submit itself. It applies any other field only in its webhook.
+        self.assertLessEqual(set(app["driver"]), {"serviceAccount", "cores", "memory", "labels", "template"})
+        self.assertLessEqual(set(app["executor"]), {"instances", "cores", "memory", "template"})
+        self.assertNotIn("volumes", app)
+
+    def test_driver_pod_template(self):
+        node = {"nodeSelector": {"pool": "spark"}, "tolerations": [{"key": "spark", "operator": "Exists"}]}
+        pod = driver_pod(render({**ENABLED, **node}))
+        self.assertEqual(pod["nodeSelector"], node["nodeSelector"])
+        self.assertEqual(pod["tolerations"], node["tolerations"])
+        self.assertEqual(pod["priorityClassName"], "zipline-backfill")
+        self.assertEqual({v["name"] for v in pod["volumes"]}, {"scripts", "init"})
+        (container,) = pod["containers"]
+        self.assertEqual(container["name"], "spark-kubernetes-driver")
+        self.assertEqual(container["env"], [{"name": "POLARIS_CREDENTIAL_FILE",
+                                             "value": "/opt/cost-export-init/polaris-credential"}])
+        for c in (container, *pod["initContainers"]):
+            self.assertEqual({m["name"]: m["mountPath"] for m in c["volumeMounts"]},
+                             {"scripts": "/opt/cost-export", "init": "/opt/cost-export-init"})
 
     def test_enabled(self):
         docs = render(ENABLED)
@@ -76,7 +103,7 @@ class CostExportChartTest(unittest.TestCase):
         self.assertEqual(conf["spark.sql.catalog.zipline_catalog.uri"],
                          "http://polaris-service.zipline-system.svc.cluster.local:8181/api/catalog")
         self.assertFalse(any(key.endswith(".credential") for key in conf))
-        init_env = {e["name"]: e["value"] for e in app["driver"]["initContainers"][0]["env"]}
+        init_env = {e["name"]: e["value"] for e in app["driver"]["template"]["spec"]["initContainers"][0]["env"]}
         self.assertEqual(init_env["ENGINE_JAR"],
                          "gs://test-artifacts/release/latest/jars/cloud_gcp_lib_spark4_deploy.jar")
         self.assertEqual(init_env["POLARIS_SECRET_NAMESPACE"], "zipline-system")
@@ -104,14 +131,14 @@ class CostExportChartTest(unittest.TestCase):
         conf = app["sparkConf"]
         self.assertEqual(conf["spark.hadoop.fs.s3.impl"], "org.apache.hadoop.fs.s3a.S3AFileSystem")
         self.assertEqual(conf["spark.sql.sources.partitionColumnTypeInference.enabled"], "false")
-        init_env = {e["name"]: e["value"] for e in app["driver"]["initContainers"][0]["env"]}
+        init_env = {e["name"]: e["value"] for e in app["driver"]["template"]["spec"]["initContainers"][0]["env"]}
         self.assertEqual(init_env["ENGINE_JAR"],
                          "gs://test-artifacts/release/latest/jars/cloud_aws_lib_spark4_deploy.jar")
 
     def test_engine_version_override(self):
         app = find(render({**ENABLED, "engineVersion": "1.30.1"}), "ScheduledSparkApplication",
                    "cost-export")["spec"]["template"]
-        init_env = {e["name"]: e["value"] for e in app["driver"]["initContainers"][0]["env"]}
+        init_env = {e["name"]: e["value"] for e in app["driver"]["template"]["spec"]["initContainers"][0]["env"]}
         self.assertEqual(init_env["ENGINE_JAR"],
                          "gs://test-artifacts/release/1.30.1/jars/cloud_gcp_lib_spark4_deploy.jar")
 
