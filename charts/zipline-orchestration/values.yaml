@@ -101,6 +101,10 @@ compute:
     # namespace must be listed in compute.namespaces, which the chart creates at install. A team
     # synced without a listed namespace is saved, but its jobs fail.
     hubManagesNamespaces: true
+    # When true, the compute rules (spark-driver, flink-jobmanager, compute-submitter) are Roles in each
+    # namespace of compute.namespaces instead of ClusterRoles, and flink-jobmanager can only read
+    # Deployments. Needs hubManagesNamespaces=false.
+    namespaced: false
   sparkDefaults:
     image: ziplineai/spark:nightly
     eventLogDir: ""
