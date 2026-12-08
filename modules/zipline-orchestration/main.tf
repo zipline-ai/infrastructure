@@ -1091,6 +1091,12 @@ resource "kubernetes_secret_v1" "docker_hub_creds" {
 # in Terraform state), or the caller names a Secret that exists already and this
 # module creates nothing. The key is generated outside this module so that it does
 # not need the tls provider.
+#
+# Before switching an existing install to existing_secret_name = "polaris-token-broker",
+# remove kubernetes_secret_v1.polaris_token_broker[0] from Terraform state with state rm.
+# Use the full address from state list, including any module prefix. Then set
+# existing_secret_name and plan the change. Otherwise count becomes zero and Terraform
+# deletes the Secret that Helm still references.
 resource "kubernetes_secret_v1" "polaris_token_broker" {
   count = local.polaris_token_broker.create_secret ? 1 : 0
 
