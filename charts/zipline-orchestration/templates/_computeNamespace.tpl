@@ -1,4 +1,61 @@
 {{/*
+Rules of the compute roles, shared by the ClusterRoles in compute-cluster-roles.yaml and the
+per-namespace Roles of compute.rbac.namespaced. Call with a dict of role (spark-driver,
+flink-jobmanager or compute-submitter) and namespaced (bool).
+*/}}
+{{- define "zipline-orchestration.computeRoleRules" -}}
+{{- if eq .role "spark-driver" }}
+- apiGroups: [""]
+  resources: ["pods", "services", "configmaps", "persistentvolumeclaims"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete", "deletecollection"]
+- apiGroups: [""]
+  resources: ["pods/log"]
+  verbs: ["get", "list", "watch"]
+{{- else if eq .role "flink-jobmanager" }}
+- apiGroups: [""]
+  resources: ["pods", "services", "configmaps"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+# Native mode: the JobManager reads its own Deployment before creating each TaskManager.
+{{- if .namespaced }}
+# The operator owns the Deployment; the JobManager only reads it.
+- apiGroups: ["apps"]
+  resources: ["deployments"]
+  verbs: ["get", "list", "watch"]
+{{- else }}
+- apiGroups: ["apps"]
+  resources: ["deployments", "deployments/scale"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+{{- end }}
+{{- else if eq .role "compute-submitter" }}
+- apiGroups: ["sparkoperator.k8s.io"]
+  resources: ["sparkapplications"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["sparkoperator.k8s.io"]
+  resources: ["sparkapplications/status"]
+  verbs: ["get", "update", "patch"]
+- apiGroups: ["flink.apache.org"]
+  resources: ["flinkdeployments"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["flink.apache.org"]
+  resources: ["flinkdeployments/status"]
+  verbs: ["get", "update", "patch"]
+- apiGroups: ["ray.io"]
+  resources: ["rayjobs"]
+  verbs: ["get", "list", "watch", "create", "update", "patch", "delete"]
+- apiGroups: ["ray.io"]
+  resources: ["rayjobs/status"]
+  verbs: ["get", "update", "patch"]
+- apiGroups: [""]
+  resources: ["pods", "pods/log"]
+  verbs: ["get", "list", "watch"]
+# Ray and Flink job links resolve engine Services; the engines' own accounts create them.
+- apiGroups: [""]
+  resources: ["services"]
+  verbs: ["get", "list"]
+{{- end }}
+{{- end -}}
+
+{{/*
 A compute namespace's contents (service accounts, RoleBindings, quota, LimitRange). Rendered per
 namespace in values by compute-rbac.yaml, and once with a placeholder name into the ConfigMap the
 Hub stamps out for runtime teams, so the two cannot drift.
@@ -20,6 +77,7 @@ Call with a dict of:
 {{- $limitRange := $overrides.limitRange | default ($defaults.limitRange | default dict) }}
 {{- $limitRangeEnabled := true }}
 {{- if hasKey $limitRange "enabled" }}{{- $limitRangeEnabled = $limitRange.enabled }}{{- end }}
+{{- $namespaced := $root.Values.compute.rbac.namespaced }}
 {{- $limitRangeHasSpec := or (gt (len ($limitRange.default | default dict)) 0) (gt (len ($limitRange.defaultRequest | default dict)) 0) (gt (len ($limitRange.min | default dict)) 0) (gt (len ($limitRange.max | default dict)) 0) (gt (len ($limitRange.maxLimitRequestRatio | default dict)) 0) }}
 ---
 apiVersion: v1
@@ -47,20 +105,35 @@ metadata:
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+{{- if $namespaced }}
+{{- range $role := list "spark-driver" "flink-jobmanager" "compute-submitter" }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "zipline-orchestration.fullname" $root }}-{{ $role }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "zipline-orchestration.labels" $root | nindent 4 }}
+rules:
+  {{- include "zipline-orchestration.computeRoleRules" (dict "role" $role "namespaced" true) | trim | nindent 2 }}
+{{- end }}
+{{- end }}
 {{- /*
 -binding suffix: roleRef is immutable, so reusing the old Role-bound names would fail the upgrade.
+The same reason gives the bindings to namespaced Roles a -namespaced suffix.
 */}}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: spark-driver-binding
+  name: spark-driver-binding{{ if $namespaced }}-namespaced{{ end }}
   namespace: {{ $ns }}
   labels:
     {{- include "zipline-orchestration.labels" $root | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
+  kind: {{ if $namespaced }}Role{{ else }}ClusterRole{{ end }}
   name: {{ include "zipline-orchestration.fullname" $root }}-spark-driver
 subjects:
   - kind: ServiceAccount
@@ -70,13 +143,13 @@ subjects:
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: flink-jobmanager-binding
+  name: flink-jobmanager-binding{{ if $namespaced }}-namespaced{{ end }}
   namespace: {{ $ns }}
   labels:
     {{- include "zipline-orchestration.labels" $root | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
+  kind: {{ if $namespaced }}Role{{ else }}ClusterRole{{ end }}
   name: {{ include "zipline-orchestration.fullname" $root }}-flink-jobmanager
 subjects:
   - kind: ServiceAccount
@@ -89,13 +162,13 @@ The Hub's submit access, scoped to this namespace.
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
-  name: zipline-compute-submitter-binding
+  name: zipline-compute-submitter-binding{{ if $namespaced }}-namespaced{{ end }}
   namespace: {{ $ns }}
   labels:
     {{- include "zipline-orchestration.labels" $root | nindent 4 }}
 roleRef:
   apiGroup: rbac.authorization.k8s.io
-  kind: ClusterRole
+  kind: {{ if $namespaced }}Role{{ else }}ClusterRole{{ end }}
   name: {{ include "zipline-orchestration.fullname" $root }}-compute-submitter
 subjects:
   - kind: ServiceAccount

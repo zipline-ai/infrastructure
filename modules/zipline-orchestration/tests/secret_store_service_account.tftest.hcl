@@ -2,6 +2,7 @@ mock_provider "helm" {}
 mock_provider "kubernetes" {}
 
 variables {
+  polaris_token_broker = { existing_secret_name = "polaris-token-broker" }
   orchestration = {
     deployment = { customer_name = "test", artifact_prefix = "gs://test/artifacts" }
     database   = { host = "postgres" }
