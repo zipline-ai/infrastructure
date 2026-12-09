@@ -91,23 +91,38 @@ Polaris adds in a later release is refused until someone has looked at it.
 {{- $polarisDatabaseCredentialsSecretName := default (include "zipline-orchestration.databaseCredentialsSecretName" .) (index $polarisDatabaseCredentialsSecret "name") -}}
 {{- $polarisDatabaseCredentialsUsernameKey := default (include "zipline-orchestration.databaseCredentialsUsernameKey" .) (index $polarisDatabaseCredentialsSecret "usernameKey") -}}
 {{- $polarisDatabaseCredentialsPasswordKey := default (include "zipline-orchestration.databaseCredentialsPasswordKey" .) (index $polarisDatabaseCredentialsSecret "passwordKey") -}}
+{{- /*
+credentialsSecret.create=false: the Secret exists already (for example from External Secrets) and the
+chart renders no Secret, no generated value and no lookup. The bootstrap job creates the principal
+if needed and reconciles its credential in Polaris from the Secret.
+*/ -}}
+{{- $createBootstrapCredentialsSecret := true -}}
+{{- if hasKey $polaris.bootstrap.credentialsSecret "create" }}{{ $createBootstrapCredentialsSecret = $polaris.bootstrap.credentialsSecret.create }}{{ end -}}
+{{- $createRuntimeClientCredentialsSecret := true -}}
+{{- if hasKey $runtimeClientCredentialsSecret "create" }}{{ $createRuntimeClientCredentialsSecret = $runtimeClientCredentialsSecret.create }}{{ end -}}
+{{- $bootstrapCredentials := "" -}}
+{{- if $createBootstrapCredentialsSecret -}}
 {{- $existingBootstrapSecret := lookup "v1" "Secret" .Release.Namespace $bootstrapCredentialsSecretName -}}
 {{- $existingBootstrapSecretData := dict -}}
 {{- if $existingBootstrapSecret -}}
 {{- $existingBootstrapSecretData = default dict $existingBootstrapSecret.data -}}
 {{- end -}}
-{{- $bootstrapCredentials := printf "%s,root,%s" $realm (randAlphaNum 48) | b64enc -}}
+{{- $bootstrapCredentials = printf "%s,root,%s" $realm (randAlphaNum 48) | b64enc -}}
 {{- if hasKey $existingBootstrapSecretData $bootstrapCredentialsSecretKey -}}
 {{- $bootstrapCredentials = index $existingBootstrapSecretData $bootstrapCredentialsSecretKey -}}
 {{- end -}}
+{{- end -}}
+{{- $runtimeClientCredentials := "" -}}
+{{- if $createRuntimeClientCredentialsSecret -}}
 {{- $existingRuntimeClientSecret := lookup "v1" "Secret" .Release.Namespace $runtimeClientCredentialsSecretName -}}
 {{- $existingRuntimeClientSecretData := dict -}}
 {{- if $existingRuntimeClientSecret -}}
 {{- $existingRuntimeClientSecretData = default dict $existingRuntimeClientSecret.data -}}
 {{- end -}}
-{{- $runtimeClientCredentials := printf "%s:%s" $runtimeClientPrincipal (randAlphaNum 48) | b64enc -}}
+{{- $runtimeClientCredentials = printf "%s:%s" $runtimeClientPrincipal (randAlphaNum 48) | b64enc -}}
 {{- if hasKey $existingRuntimeClientSecretData $runtimeClientCredentialsSecretKey -}}
 {{- $runtimeClientCredentials = index $existingRuntimeClientSecretData $runtimeClientCredentialsSecretKey -}}
+{{- end -}}
 {{- end -}}
 {{- $tokenBroker := default dict $polaris.tokenBroker -}}
 {{- $tokenBrokerSecretName := required "polaris.tokenBroker.secretName is required" $tokenBroker.secretName -}}
@@ -117,6 +132,7 @@ Polaris adds in a later release is refused until someone has looked at it.
 {{- $jdbcUrl := printf "jdbc:postgresql://%s/%s%s" $databaseAddress $databaseName $polaris.database.jdbcParams -}}
 {{- $psqlAdminUrl := printf "postgresql://%s/%s%s" $databaseAddress $polaris.database.adminDatabase $polaris.database.psqlParams -}}
 {{- $psqlPolarisUrl := printf "postgresql://%s/%s%s" $databaseAddress $databaseName $polaris.database.psqlParams -}}
+{{- if $createBootstrapCredentialsSecret }}
 apiVersion: v1
 kind: Secret
 metadata:
@@ -132,6 +148,8 @@ type: Opaque
 data:
   {{ $bootstrapCredentialsSecretKey }}: {{ $bootstrapCredentials | quote }}
 ---
+{{- end }}
+{{- if $createRuntimeClientCredentialsSecret }}
 apiVersion: v1
 kind: Secret
 metadata:
@@ -147,6 +165,7 @@ type: Opaque
 data:
   {{ $runtimeClientCredentialsSecretKey }}: {{ $runtimeClientCredentials | quote }}
 ---
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -424,6 +443,10 @@ spec:
               value: {{ $runtimeClientCredentialsSecretName | quote }}
             - name: POLARIS_RUNTIME_CLIENT_SECRET_KEY
               value: {{ $runtimeClientCredentialsSecretKey | quote }}
+            {{- if not $createRuntimeClientCredentialsSecret }}
+            - name: POLARIS_RUNTIME_CLIENT_SECRET_EXTERNAL
+              value: "true"
+            {{- end }}
             - name: POLARIS_EXTERNAL_READERS
               value: {{ toJson $externalReaders | quote }}
           command:
@@ -725,6 +748,56 @@ spec:
                           errors.append(f"POST /principals -> {post_status}: {error}")
                   raise RuntimeError(f"Failed to create Polaris runtime principal {principal_name}: {'; '.join(errors)}")
 
+              def runtime_credential_accepted(credential):
+                  headers = dict(token_headers)
+                  auth = base64.b64encode(credential.encode("utf-8")).decode("ascii")
+                  headers["Authorization"] = f"Basic {auth}"
+                  request = urllib.request.Request(token_url, data=token_body, headers=headers, method="POST")
+                  try:
+                      with urllib.request.urlopen(request, timeout=30) as response:
+                          if not json.loads(response.read()).get("access_token"):
+                              raise RuntimeError("Polaris did not return a runtime access token")
+                          return True
+                  except urllib.error.HTTPError as error:
+                      if error.code == 401:
+                          return False
+                      raise RuntimeError(f"Polaris runtime token request failed (HTTP {error.code})") from error
+
+              def reconcile_external_runtime_credential():
+                  credential = read_kubernetes_secret_credential(runtime_client_secret_name, runtime_client_secret_key)
+                  client_id, separator, client_secret = (credential or "").partition(":")
+                  if not separator or not client_id or not client_secret:
+                      raise SystemExit(
+                          f"Secret {runtime_client_secret_name} key {runtime_client_secret_key} must hold client_id:client_secret"
+                      )
+
+                  principals_url = f"{management_api_url}/principals"
+                  principal_url = f"{principals_url}/{quote_path(runtime_client_principal)}"
+                  status, principal = http_json("GET", principal_url, token=token, ok=(200,), retry_not_found=True)
+                  if status == 404:
+                      status, created = http_json(
+                          "POST", principals_url, token=token,
+                          body={"principal": {"name": runtime_client_principal}},
+                          ok=(201,), retry_conflict=True,
+                      )
+                      if status == 201:
+                          principal = (created or {}).get("principal")
+                      else:
+                          _, principal = http_json("GET", principal_url, token=token)
+
+                  assign_principal_role(runtime_client_principal, runtime_client_principal_role)
+                  if (principal or {}).get("clientId") == client_id and runtime_credential_accepted(credential):
+                      return
+
+                  ok, status, _, _ = try_http_json(
+                      "POST", f"{principal_url}/reset", token=token,
+                      body={"clientId": client_id, "clientSecret": client_secret},
+                  )
+                  if not ok:
+                      raise RuntimeError(f"Could not reset Polaris runtime principal {runtime_client_principal} (HTTP {status})")
+                  if not runtime_credential_accepted(credential):
+                      raise RuntimeError("Polaris rejected the external runtime credential after reset")
+
               def assign_principal_role(principal_name, role_name):
                   attempts = [
                       (
@@ -881,6 +954,7 @@ spec:
               runtime_client_catalog_role = os.environ["POLARIS_RUNTIME_CLIENT_CATALOG_ROLE"]
               runtime_client_secret_name = os.environ["POLARIS_RUNTIME_CLIENT_SECRET_NAME"]
               runtime_client_secret_key = os.environ["POLARIS_RUNTIME_CLIENT_SECRET_KEY"]
+              runtime_client_secret_external = os.getenv("POLARIS_RUNTIME_CLIENT_SECRET_EXTERNAL") == "true"
               external_readers = load_json_env("POLARIS_EXTERNAL_READERS", [])
               with open("/var/run/secrets/kubernetes.io/serviceaccount/namespace", encoding="utf-8") as namespace_file:
                   kubernetes_namespace = namespace_file.read().strip()
@@ -966,18 +1040,22 @@ spec:
                   catalog_name,
                   runtime_client_catalog_role,
               )
-              runtime_credential = ensure_principal(
-                  runtime_client_principal,
-                  runtime_client_secret_name,
-                  runtime_client_secret_key,
-              )
-              assign_principal_role(runtime_client_principal, runtime_client_principal_role)
-              write_kubernetes_secret(
-                  runtime_client_secret_name,
-                  runtime_client_secret_key,
-                  runtime_credential,
-              )
-              restart_credential_consumers()
+              if runtime_client_secret_external:
+                  reconcile_external_runtime_credential()
+                  restart_credential_consumers()
+              else:
+                  runtime_credential = ensure_principal(
+                      runtime_client_principal,
+                      runtime_client_secret_name,
+                      runtime_client_secret_key,
+                  )
+                  assign_principal_role(runtime_client_principal, runtime_client_principal_role)
+                  write_kubernetes_secret(
+                      runtime_client_secret_name,
+                      runtime_client_secret_key,
+                      runtime_credential,
+                  )
+                  restart_credential_consumers()
 
               # Read-only principals for systems outside Crucible. Each reader is
               # reconciled on its own catalog role, never the engine's; the template

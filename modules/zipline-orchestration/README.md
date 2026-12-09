@@ -367,6 +367,46 @@ image as `repository@sha256:…`. A digest takes precedence over
 `global.version` for that workload. Workloads without a digest still use
 their normal tags, including the Spark 4 tag suffix for Hub and Eval.
 
+## Supply existing Polaris credential Secrets
+
+Create the Secrets in the Helm release namespace before applying the deployment.
+In your `.tfvars`, add this map to the existing `orchestration.extra_values`
+list. Each `create = false` tells the chart to use the named Secret.
+
+```hcl
+extra_values = [{
+  polaris = {
+    bootstrap = {
+      credentialsSecret = {
+        create = false
+        name   = "polaris-bootstrap-credentials"
+        key    = "credentials"
+      }
+      runtimeClient = {
+        credentialsSecret = {
+          create = false
+          name   = "polaris-client-credentials"
+          key    = "OC_CREDENTIAL"
+        }
+      }
+    }
+  }
+}]
+```
+
+You can supply either Secret independently. Omit the other
+`credentialsSecret` block to keep chart-managed creation for that Secret.
+
+- The bootstrap Secret's `credentials` key contains one line in the form
+  `realm,client-id,client-secret`.
+- The runtime Secret's `OC_CREDENTIAL` key contains `client_id:client_secret`.
+  On a fresh install, the bootstrap job creates the configured runtime principal
+  (default `chronon`) and sets its credential in Polaris from the Secret. On later
+  runs, it checks whether the credential can obtain a token and resets it if needed.
+  Keep Polaris's `ENABLE_CREDENTIAL_RESET` feature enabled (the default).
+  Keep the runtime Secret name and key shown here when using the AWS or GCP
+  wrapper, which configures its credential export using those defaults.
+
 ## Use a client-managed Loki-compatible backend
 
 Merge the following into your existing AWS, Azure, or GKE `.tfvars`:
