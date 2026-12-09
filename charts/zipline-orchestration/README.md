@@ -41,6 +41,23 @@ through `runtime.env` or `orchestration.hub.env`.
 `nightly` stays `nightly`, while release and commit tags gain a `-spark4`
 suffix. UI and Fetcher continue to use the base tag.
 
+### Spark operator webhook
+
+The chart turns off the Spark operator's admission webhook, so an install needs
+no webhook certificate. The Hub and the cost export set node selectors,
+tolerations, security contexts and volumes through pod templates and Spark conf,
+which `spark-submit` applies itself.
+
+The Hub must include zipline-ai/platform#1584. With an older Hub, Spark jobs
+lose those settings: they are rejected in a Restricted namespace, and may run on
+the wrong nodes elsewhere. Upgrade the Hub first, or in the same release, and
+upgrade while no Spark jobs are being submitted.
+
+If you create your own `SparkApplication` resources, put pod settings in
+`driver.template` and `executor.template`. Without the webhook, the operator
+ignores fields such as `driver.tolerations` and `driver.env`. To keep the webhook,
+set `spark-operator.webhook.enable: true`.
+
 ## Required Overrides
 
 At minimum, each Terraform module should provide:

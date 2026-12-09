@@ -56,7 +56,11 @@ GitHub credentials are never configured on the sandbox container.
 The single sandbox replica uses an ephemeral `/sandboxes` cache. Restarting it
 loses cached clones and CLI installations; later requests recreate them. The
 container runs with filesystem group 1001 so its non-root user can write the
-volume. The default CLI mode is `source`, matching the platform's local stack.
+volume. Its namespace cannot enforce the Restricted Pod Security Standard, because
+the sandbox switches Unix users to isolate each user's code. The Terraform module
+defaults the namespace to `baseline` when `conf_repo.url` is set.
+
+The default CLI mode is `source`, matching the platform's local stack.
 Configure `orchestration.sandbox` using chart value names to override `cli`,
 `image`, `port`, `resources`, `nodeSelector`, or `tolerations`. No public ingress
 or persistent disk is created.

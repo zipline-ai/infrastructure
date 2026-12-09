@@ -72,14 +72,25 @@ For existing deployments, set `enabled = true` before applying to retain
 Data Explorer. Applying with the default `false` removes the existing StarRocks
 release. A Terraform state migration preserves the release when enabled.
 
-When `install.namespace_labels` sets
-`pod-security.kubernetes.io/enforce = "restricted"`, StarRocks FE and CN run as
-non-root without capabilities, and a `MutatingAdmissionPolicy` adds their seccomp
-profile, which the StarRocks operator cannot set. The policy needs Kubernetes
-1.36 and permission to create cluster-scoped objects. Set
-`data_explorer.restricted_pod_security = true` if you label the namespace
-yourself. Do not turn this on for an existing Data Explorer without testing it:
-its volumes are owned by root.
+Zipline's namespace and every team's job namespace enforce the Restricted Pod
+Security Standard by default (`pod-security.kubernetes.io/enforce = "restricted"`
+in `install.namespace_labels` and `compute.namespace_defaults.labels`). Your own
+labels are merged on top; set that key to another level to opt out. A
+`compute.namespaces` entry's own labels override `compute.namespace_defaults`.
+
+If you set `conf_repo.url`, Zipline's namespace defaults to `baseline` instead.
+The sandbox runs each user's code as a separate Unix user, which Restricted
+blocks. Job namespaces stay Restricted. Do not set the label to `restricted` in
+`install.namespace_labels` with the sandbox on: its pods are then rejected.
+
+Under Restricted, StarRocks FE and CN run as non-root without capabilities, and a
+`MutatingAdmissionPolicy` adds the seccomp profile the StarRocks operator cannot
+set. The policy needs Kubernetes 1.36 and permission to create cluster-scoped
+objects. To keep StarRocks as before, set
+`pod-security.kubernetes.io/enforce = "baseline"` in `install.namespace_labels`;
+StarRocks follows that label. Setting `data_explorer.restricted_pod_security = false`
+alone is not enough: the namespace still enforces Restricted and rejects the FE
+and CN pods.
 
 ## Use a client-managed ingress controller
 

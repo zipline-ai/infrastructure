@@ -290,7 +290,7 @@ label so a namespace cannot require contexts that the Hub does not set.
 {{- $defaultLabels := (.Values.compute.namespaceDefaults | default dict).labels | default dict }}
 {{- range prepend (.Values.compute.namespaces | default list) dict }}
 {{- /* Same precedence as compute-namespace.yaml. */}}
-{{- $labels := merge (dict) $defaultLabels (.labels | default dict) }}
+{{- $labels := merge (dict) (.labels | default dict) $defaultLabels }}
 {{- if eq (toString (get $labels "pod-security.kubernetes.io/enforce")) "restricted" }}
 {{- $on = true }}
 {{- end }}
