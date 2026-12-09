@@ -57,7 +57,7 @@ spec:
       {{- end }}
       containers:
         - name: fetcher
-          image: "{{ required "orchestration.fetcher.image is required" .Values.orchestration.fetcher.image }}:{{ .Values.global.version }}"
+          image: {{ include "zipline-orchestration.imageRef" (list (required "orchestration.fetcher.image is required" .Values.orchestration.fetcher.image) .Values.global.version .Values.orchestration.fetcher.digest) | quote }}
           securityContext:
             {{- include "zipline-orchestration.restrictedContainerSecurityContext" $ | nindent 12 }}
             # nobody: Hadoop's login, used when reading dynamic aggregates, needs a uid with a name,

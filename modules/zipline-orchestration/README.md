@@ -260,6 +260,28 @@ Set `orchestration.sandbox.image` to the Sandbox repository and
 `orchestration.sandbox.egress.image` to the full egress proxy image reference
 when you deploy Sandbox.
 
+## Pin workload images by digest
+
+Add a map to `orchestration.extra_values` with a `digest` on any of
+`orchestration.hub`, `orchestration.eval`, `orchestration.ui`,
+`orchestration.fetcher`, or `orchestration.sandbox`. For example, to pin Hub,
+replace the example digest with the digest of your Hub image.
+
+```hcl
+extra_values = [{
+  orchestration = {
+    hub = {
+      digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    }
+  }
+}]
+```
+
+Keep the existing image repository setting. The chart renders the pinned
+image as `repository@sha256:…`. A digest takes precedence over
+`global.version` for that workload. Workloads without a digest still use
+their normal tags, including the Spark 4 tag suffix for Hub and Eval.
+
 ## Use a client-managed Loki-compatible backend
 
 Merge the following into your existing AWS, Azure, or GKE `.tfvars`:

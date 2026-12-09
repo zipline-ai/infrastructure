@@ -42,6 +42,25 @@ Spark 4 image; immutable and release tags use the explicit -spark4 suffix.
 {{- end -}}
 {{- end }}
 
+{{/*
+Image reference for a chart-built image. Args: (list <repository> <tag> <digest>).
+With a digest ("sha256:<64 hex>") it gives <repository>@<digest> and ignores the tag.
+Without a digest it gives <repository>:<tag>, the same as before.
+*/}}
+{{- define "zipline-orchestration.imageRef" -}}
+{{- $repo := index . 0 -}}
+{{- $tag := index . 1 -}}
+{{- $digest := index . 2 | default "" -}}
+{{- if $digest -}}
+{{- if not (regexMatch "^sha256:[0-9a-f]{64}$" $digest) -}}
+{{- fail (printf "image digest for %s must look like sha256:<64 hex>, got %q" $repo $digest) -}}
+{{- end -}}
+{{- printf "%s@%s" $repo $digest -}}
+{{- else -}}
+{{- printf "%s:%s" $repo $tag -}}
+{{- end -}}
+{{- end }}
+
 {{- define "zipline-orchestration.sparkImage" -}}
 {{- .Values.compute.sparkDefaults.image -}}
 {{- end }}

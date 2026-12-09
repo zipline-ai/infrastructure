@@ -496,6 +496,8 @@ orchestration:
   hub:
     runAsUser: 999 # Numeric UID of hubuser in the default Hub images.
     image: ""
+    # Optional image digest (sha256:<64 hex>). When set, the pod uses image@digest and the tag is not used.
+    digest: ""
     verticleClass: ""
     replicas: 1
     port: 3903
@@ -515,6 +517,8 @@ orchestration:
 
   ui:
     image: "ziplineai/web-ui"
+    # Optional image digest (sha256:<64 hex>). When set, the pod uses image@digest and the tag is not used.
+    digest: ""
     replicas: 1
     port: 3000
     origin: ""
@@ -542,6 +546,8 @@ orchestration:
 
   sandbox:
     image: ziplineai/sandbox
+    # Optional image digest (sha256:<64 hex>). When set, the pod uses image@digest and the tag is not used.
+    digest: ""
     port: 8000
     cli: source
     nodeSelector: {}
@@ -570,6 +576,8 @@ orchestration:
 
   fetcher:
     image: "ziplineai/chronon-fetcher"
+    # Optional image digest (sha256:<64 hex>). When set, the pod uses image@digest and the tag is not used.
+    digest: ""
     replicas: 3
     port: 9000
     metricsReader: prometheus
@@ -588,6 +596,8 @@ orchestration:
 
   eval:
     image: ""
+    # Optional image digest (sha256:<64 hex>). When set, the pod uses image@digest and the tag is not used.
+    digest: ""
     runAsUser: 999 # Numeric UID of hubuser; Hadoop login fails for a UID without a passwd entry.
     replicas: 1
     port: 3904
