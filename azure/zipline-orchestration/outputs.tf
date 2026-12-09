@@ -15,12 +15,12 @@ output "ingress_load_balancer_target" {
 
 output "artifact_container_name" {
   description = "Azure storage container used for Zipline artifacts."
-  value       = azurerm_storage_container.this[local.artifact_container_name].name
+  value       = local.artifact_container_name
 }
 
 output "warehouse_container_name" {
   description = "Azure storage container used for the Zipline warehouse."
-  value       = azurerm_storage_container.this[local.cloud_args.warehouse_container_name].name
+  value       = azurerm_storage_container.this[local.warehouse_container_name].name
 }
 
 output "logs_container_name" {
@@ -81,4 +81,24 @@ output "prometheus_query_endpoint" {
 output "fetcher_cosmos_endpoint" {
   description = "Endpoint for the Terraform-managed fetcher Cosmos DB account."
   value       = local.deploy_fetcher ? azurerm_cosmosdb_account.fetcher[0].endpoint : ""
+}
+
+output "event_hubs_namespace_name" {
+  description = "Event Hubs namespace used as the streaming source, or empty when Event Hubs is off."
+  value       = local.event_hubs_enabled ? azurerm_eventhub_namespace.main[0].name : ""
+}
+
+output "event_hubs_kafka_bootstrap" {
+  description = "Kafka bootstrap server for the Event Hubs namespace, or empty when Event Hubs is off."
+  value       = local.event_hubs_enabled ? local.event_hubs_kafka_bootstrap : ""
+}
+
+output "event_hubs_jaas_secret_uri" {
+  description = "Key Vault URI of the SASL JAAS config that Flink jobs use to read Event Hubs."
+  value       = local.event_hubs_enabled ? azurerm_key_vault_secret.event_hubs_jaas[0].versionless_id : ""
+}
+
+output "event_hubs_schema_group" {
+  description = "Event Hubs schema registry group for Avro schemas."
+  value       = local.event_hubs_enabled ? azurerm_eventhub_namespace_schema_group.main[0].name : ""
 }

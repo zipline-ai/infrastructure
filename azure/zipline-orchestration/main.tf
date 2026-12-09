@@ -16,11 +16,10 @@ variable "azure" {
     condition = alltrue([
       for key in [
         "location",
-        "warehouse_container_name",
         "storage_account_name",
       ] : trimspace(tostring(try(var.azure[key], ""))) != ""
     ])
-    error_message = "azure must include non-empty location, warehouse_container_name, and storage_account_name."
+    error_message = "azure must include non-empty location and storage_account_name."
   }
 
   validation {
@@ -67,5 +66,8 @@ module "zipline_orchestration" {
     azurerm_role_assignment.workload_keyvault_secrets_user,
     azurerm_role_assignment.workload_storage,
     azurerm_role_assignment.aks_acr_pull,
+    azurerm_eventhub_consumer_group.main,
+    azurerm_key_vault_secret.event_hubs_jaas,
+    azurerm_role_assignment.workload_event_hubs,
   ]
 }

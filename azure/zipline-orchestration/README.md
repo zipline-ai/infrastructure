@@ -37,10 +37,9 @@ orchestration = {
 }
 
 azure = {
-  location                 = "westus2"
-  tenant_id                = "00000000-0000-0000-0000-000000000000"
-  warehouse_container_name = "warehouse"
-  storage_account_name     = "examplestorage"
+  location             = "westus2"
+  tenant_id            = "00000000-0000-0000-0000-000000000000"
+  storage_account_name = "examplestorage"
 }
 ```
 
@@ -63,7 +62,6 @@ Set these for every environment.
 | `orchestration.ingress.domain` | Public host used by the UI, Hub, Eval, and supporting ingress routes. |
 | `azure.location` | Azure region for the resource group and regional resources. |
 | `azure.tenant_id` | Azure tenant used by workload identity and Key Vault integration. |
-| `azure.warehouse_container_name` | Storage container for the warehouse. The wrapper creates this container. |
 | `azure.storage_account_name` | Existing Azure Storage account that contains the Zipline containers. |
 
 The artifact prefix must be a container-scoped URI such as
@@ -365,6 +363,10 @@ Default node pool overrides include `name`, `vm_size`, `node_count`,
 `min_count`, `max_count`, `os_disk_size_gb`, `os_disk_type`, `os_sku`, and
 `auto_scaling_enabled`.
 
+For a fixed-size pool, set `auto_scaling_enabled = false` and `node_count`. The
+wrapper then leaves `min_count` and `max_count` unset, because AKS rejects them on
+a pool without autoscaling. This applies to `azure.node_pools` entries too.
+
 Each `azure.node_pools` entry supports the AKS node pool fields used by the
 wrapper, including `vm_size`, `mode`, `auto_scaling_enabled`, `node_count`,
 `min_count`, `max_count`, `os_sku`, `os_disk_type`, `os_disk_size_gb`,
@@ -388,15 +390,53 @@ an AKS subnet and a private-endpoints subnet.
 ### Storage and IAM Grants
 
 The wrapper creates the artifact, warehouse, and logs containers in an existing
-storage account. It grants the Zipline workload identity access to that account.
+storage account. Container names follow the AWS and GCP bucket names:
+`zipline-<customer_name>-warehouse` and `zipline-logs-<customer_name>`, plus the
+artifact container named in `artifact_prefix`. It grants the Zipline workload identity access to that account.
 
 | Field | Default | Use when |
 | --- | --- | --- |
 | `azure.storage_account_resource_group` | orchestration resource group | The storage account lives in a different resource group. |
+| `azure.warehouse_container_name` | `zipline-<customer_name>-warehouse` | You need a specific warehouse container name. Existing installs that set it keep their container. |
+| `azure.artifact_container_managed` | `true` | Set to `false` when the artifact container already exists outside this root, for example because it also holds this root's Terraform state. |
 | `azure.logs_container_name` | `zipline-logs-<customer_name>` | You need a specific logs container name. |
 | `azure.storage_path_prefix` | `""` | Warehouse paths should be nested under a prefix. |
 | `azure.storage_role_definition_names` | `["Storage Blob Data Contributor"]` | The workload identity needs different storage roles. |
 | `azure.resource_group_role_definition_names` | `[]` | The workload identity needs extra roles on the orchestration resource group. |
+
+### Streaming (Event Hubs)
+
+Set `azure.event_hubs.enabled = true` to create an Event Hubs namespace for
+streaming sources. Flink jobs read it through its Kafka endpoint on port 9093
+with SASL PLAIN. The wrapper stores the SASL JAAS config in Key Vault and grants
+the workload identity Event Hubs data and schema registry read access.
+
+```hcl
+azure = {
+  # ...
+  event_hubs = {
+    enabled = true
+    hubs = {
+      "user-activities" = { partition_count = 2, message_retention = 1 }
+    }
+  }
+}
+```
+
+| Field | Default | Use when |
+| --- | --- | --- |
+| `azure.event_hubs.enabled` | `false` | The environment needs a streaming source. |
+| `azure.event_hubs.namespace_name` | `<customer_name>-zipline-events` | You need a specific namespace name. Names are global. |
+| `azure.event_hubs.sku` / `capacity` | `Standard` / `1` | You need more throughput units. Basic does not serve the Kafka endpoint. |
+| `azure.event_hubs.hubs` | `{ "user-activities" = {} }` | You need other topics. Each entry takes `partition_count` (default 2) and `message_retention` in days (default 1). |
+| `azure.event_hubs.consumer_group` | `zipline` | Jobs should read with a different consumer group. |
+| `azure.event_hubs.jaas_secret_name` | `eventhubs-sasl-jaas-config` | The Key Vault secret holding the JAAS config needs another name. |
+| `azure.event_hubs.schema_group_name` | `zipline` | Avro schemas belong in a different schema registry group. |
+| `azure.event_hubs.workload_role_definitions` | Data Receiver, Data Sender, Schema Registry Reader | The workload identity needs different Event Hubs roles. |
+
+Team configs reference the outputs `event_hubs_kafka_bootstrap` and
+`event_hubs_jaas_secret_uri`, for example as `-Zbootstrap=<bootstrap>` and
+`FLINK_SASL_JAAS_CONFIG_VAULT_URI=<secret uri>`.
 
 ### Database
 
@@ -706,6 +746,9 @@ The most commonly used outputs are:
 | `monitor_workspace_id` | Inspect or integrate the Azure Monitor workspace. |
 | `prometheus_data_collection_rule_id` | Inspect the AKS managed Prometheus DCR associated with the cluster. |
 | `prometheus_query_endpoint` | Confirm the PromQL query endpoint passed to the Zipline UI. |
+| `event_hubs_kafka_bootstrap` | Kafka bootstrap server for streaming sources, when Event Hubs is enabled. |
+| `event_hubs_jaas_secret_uri` | Key Vault URI of the SASL JAAS config for Flink jobs. |
+| `event_hubs_namespace_name` / `event_hubs_schema_group` | Inspect the Event Hubs namespace and schema registry group. |
 
 ## Notes
 
