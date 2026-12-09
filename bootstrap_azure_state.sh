@@ -19,7 +19,7 @@ fi
 
 env_name="$1"
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-location="${AZURE_LOCATION:-westus2}"
+location="${AZURE_LOCATION:-westus}"
 resource_group="${AZURE_STATE_RESOURCE_GROUP:-${env_name}-zipline-state-rg}"
 # Storage account names are global, 3-24 lowercase letters and digits.
 storage_account="${AZURE_STATE_STORAGE_ACCOUNT:-zipline${env_name//[^a-z0-9]/}az}"

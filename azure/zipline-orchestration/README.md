@@ -37,7 +37,7 @@ orchestration = {
 }
 
 azure = {
-  location             = "westus2"
+  location             = "westus"
   tenant_id            = "00000000-0000-0000-0000-000000000000"
   storage_account_name = "examplestorage"
 }
@@ -80,6 +80,13 @@ Then write the environment's tfvars with the values the script prints
 (`artifact_prefix`, `storage_account_name`, `storage_account_resource_group`, and
 `artifact_container_managed = false`), and run `tofu init -backend-config=backend.hcl`
 and `tofu plan`.
+
+Check the region before you bootstrap. Our subscription cannot create PostgreSQL
+Flexible Servers in westus2, so the script defaults to westus. westus does not
+offer `Standard_E4s_v5`; use a v6 size such as `Standard_E4s_v6`.
+
+If Key Vault writes return 403 right after you join the admin group, your CLI
+token predates the membership. Run `az login` again, or wait for it to refresh.
 
 The Azure canary (`canary-azure.zipline.ai`) uses this layout. Its config lives in
 `ziplinecanaryaz/zipline-canary-artifacts/config/zipline-orchestration`:
