@@ -58,7 +58,21 @@ the key moving to the new module address.
 
 If you call this shared module directly, you can pass the signing key output
 from `../zipline-polaris-token-broker-key` or point the module at an existing
-Secret. To use an existing Secret, add this argument to the module call.
+Secret.
+
+If an existing install calls this module directly and starts using the key
+module, move the old key in state first. Otherwise Terraform creates a new key
+and tokens Polaris already issued stop working. Add this to your root, with your
+own module names:
+
+```hcl
+moved {
+  from = module.zipline_orchestration.tls_private_key.polaris_token_broker
+  to   = module.polaris_token_broker_key.tls_private_key.this
+}
+```
+
+To use an existing Secret, add this argument to the module call.
 
 ```hcl
 polaris_token_broker = {
@@ -71,9 +85,11 @@ the PKCS#8 RSA private key and `public.pem` containing the matching X.509
 SubjectPublicKeyInfo public key.
 
 If Terraform already manages the same Secret, remove its resource instance
-from state before changing the input. Use `terraform state list` to find the
-full address ending in `kubernetes_secret_v1.polaris_token_broker[0]`,
-including the module prefix, and pass that address to `terraform state rm`.
+from state before changing the input. Otherwise the plan deletes the Secret. Run
+`terraform state list` and pass the full address it shows, including the module
+prefix, to `terraform state rm`. The address ends in
+`kubernetes_secret_v1.polaris_token_broker` before you apply this upgrade, and in
+`kubernetes_secret_v1.polaris_token_broker[0]` after it.
 Then set `existing_secret_name` and verify the plan preserves the Secret.
 Keep the same key pair if previously issued tokens must remain valid.
 
