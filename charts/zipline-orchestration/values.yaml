@@ -110,6 +110,10 @@ compute:
     # namespace must be listed in compute.namespaces, which the chart creates at install. A team
     # synced without a listed namespace is saved, but its jobs fail.
     hubManagesNamespaces: true
+    # When true, the compute rules (spark-driver, flink-jobmanager, compute-submitter) are Roles in each
+    # namespace of compute.namespaces instead of ClusterRoles, and flink-jobmanager can only read
+    # Deployments. Needs hubManagesNamespaces=false.
+    namespaced: false
   sparkDefaults:
     image: ziplineai/spark:nightly
     eventLogDir: ""
@@ -501,6 +505,8 @@ orchestration:
   hub:
     runAsUser: 999 # Numeric UID of hubuser in the default Hub images.
     image: ""
+    # Optional image digest (sha256:<64 hex>). When set, the pod uses image@digest and the tag is not used.
+    digest: ""
     verticleClass: ""
     replicas: 1
     port: 3903
@@ -520,6 +526,8 @@ orchestration:
 
   ui:
     image: "ziplineai/web-ui"
+    # Optional image digest (sha256:<64 hex>). When set, the pod uses image@digest and the tag is not used.
+    digest: ""
     replicas: 1
     port: 3000
     origin: ""
@@ -547,6 +555,8 @@ orchestration:
 
   sandbox:
     image: ziplineai/sandbox
+    # Optional image digest (sha256:<64 hex>). When set, the pod uses image@digest and the tag is not used.
+    digest: ""
     port: 8000
     cli: source
     nodeSelector: {}
@@ -575,6 +585,8 @@ orchestration:
 
   fetcher:
     image: "ziplineai/chronon-fetcher"
+    # Optional image digest (sha256:<64 hex>). When set, the pod uses image@digest and the tag is not used.
+    digest: ""
     replicas: 3
     port: 9000
     metricsReader: prometheus
@@ -593,6 +605,8 @@ orchestration:
 
   eval:
     image: ""
+    # Optional image digest (sha256:<64 hex>). When set, the pod uses image@digest and the tag is not used.
+    digest: ""
     runAsUser: 999 # Numeric UID of hubuser; Hadoop login fails for a UID without a passwd entry.
     replicas: 1
     port: 3904
@@ -713,6 +727,10 @@ prometheus:
 
 spark-operator:
   enabled: true
+  # The Hub and the cost export set pod fields through pod templates, so the webhook and its
+  # certificate are not needed. Any other SparkApplication must use pod templates too.
+  webhook:
+    enable: false
   controller:
     replicas: 2
     workers: 20

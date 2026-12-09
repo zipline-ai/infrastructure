@@ -41,7 +41,31 @@ management.
   `<registry>/ziplineai/hub-aws` and `<registry>/ziplineai/eval-aws`, add
   `CRUCIBLE_FLINK_JAR_DOWNLOAD_IMAGE = "<registry>/amazon/aws-cli:<tag in images.json>"`
   to `hub_env`, and run `helm registry login` before applying.
-  The example does not configure an online store, so Fetcher is disabled.
+
+## Fetcher and DynamoDB
+
+The example enables Fetcher with DynamoDB in the configured AWS region. Set
+`KV_TABLE_PREFIX` and `KV_ENABLE_TTL` consistently in `hub_env` and
+`fetcher_env`.
+
+- Provide the DynamoDB metadata and partition tables before applying. With the
+  example prefix, use `EXAMPLE_CHRONON_METADATA` and `EXAMPLE_TABLE_PARTITIONS`.
+  Both use `keyBytes` as a binary partition key. Enable `ttl` on the metadata
+  table if `KV_ENABLE_TTL` is true. Provision or populate the online feature
+  tables for the features you plan to fetch.
+- Fetcher uses the same `zipline-system/orchestration-sa` identity as the Hub.
+  Grant its IAM role DynamoDB access to the metadata and online feature tables.
+  Grant the compute roles the DynamoDB permissions needed to materialize
+  feature data. Ensure pods can reach DynamoDB and STS from the cluster.
+- When using a client-managed ingress, route `/services/fetcher` to
+  `fetcher-service:80` with the path prefix stripped.
+- The chart uses `ziplineai/chronon-fetcher` by default, or the mirror configured
+  by `orchestration.registry`. If your mirror uses a different repository
+  path, set `orchestration.fetcher.image` to the repository. The chart appends
+  `orchestration.deployment.zipline_version` as the tag.
+
+If you deploy without an online store, set `deployment.deploy_fetcher = false`
+inside `orchestration`.
 
 ## Deploy
 
@@ -76,8 +100,9 @@ The ingress load balancer output is empty in this mode. Use the endpoint
 published by your controller for DNS.
 
 Inspect the namespace from `tofu output -raw namespace` and verify the Hub, UI,
-and Polaris pods are ready. Verify HTTPS through your controller and submit a
-test Spark job to check that compute identity and S3 access work.
+Polaris, and Fetcher pods are ready. Verify HTTPS through your controller,
+check `/services/fetcher/ping`, and fetch a known feature to verify DynamoDB
+access. Submit a test Spark job to check compute identity and S3 access.
 
 ## Validate the example
 

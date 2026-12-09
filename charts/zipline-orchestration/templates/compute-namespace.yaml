@@ -6,8 +6,8 @@
 {{- end }}
 {{- range $namespace := $namespaces }}
 {{- $name := $namespace.name | default (include "zipline-orchestration.computeDefaultNamespace" $root) }}
-{{- $labels := merge (dict) ($defaults.labels | default dict) ($namespace.labels | default dict) }}
-{{- $annotations := merge (dict) ($defaults.annotations | default dict) ($namespace.annotations | default dict) }}
+{{- $labels := merge (dict) ($namespace.labels | default dict) ($defaults.labels | default dict) }}
+{{- $annotations := merge (dict) ($namespace.annotations | default dict) ($defaults.annotations | default dict) }}
 {{- if $root.Values.compute.retainNamespaces }}
 {{- $_ := set $annotations "helm.sh/resource-policy" "keep" }}
 {{- end }}

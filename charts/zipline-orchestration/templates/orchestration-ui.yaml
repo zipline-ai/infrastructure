@@ -36,7 +36,7 @@ spec:
       {{- end }}
       containers:
         - name: web-ui
-          image: "{{ .Values.orchestration.ui.image }}:{{ .Values.global.version }}"
+          image: {{ include "zipline-orchestration.imageRef" (list .Values.orchestration.ui.image .Values.global.version .Values.orchestration.ui.digest) | quote }}
           securityContext:
             {{- include "zipline-orchestration.restrictedContainerSecurityContext" $ | nindent 12 }}
             runAsUser: 1001

@@ -106,7 +106,21 @@ locals {
     cleanup_on_fail       = false
     dependency_update     = false
   }
-  install = merge(local.install_defaults, try(local.orchestration.install, {}))
+  # Restricted Pod Security by default. Merged under the caller's labels so adding a label keeps it;
+  # setting the enforce key explicitly overrides it.
+  restricted_namespace_labels = { "pod-security.kubernetes.io/enforce" = "restricted" }
+  install_input               = try(local.orchestration.install, {})
+  # The sandbox runs each user's code as a separate Unix user, switching through a binary with file
+  # capabilities. Restricted disables those, so Zipline's namespace defaults to Baseline with it on.
+  install_enforce_labels = local.conf_repo_enabled ? { "pod-security.kubernetes.io/enforce" = "baseline" } : local.restricted_namespace_labels
+  install = merge(local.install_defaults, local.install_input, {
+    namespace_labels = merge(local.install_enforce_labels, try(local.install_input.namespace_labels, {}))
+  })
+
+  polaris_token_broker = {
+    create_secret = var.polaris_token_broker.existing_secret_name == ""
+    secret_name   = var.polaris_token_broker.existing_secret_name != "" ? var.polaris_token_broker.existing_secret_name : "polaris-token-broker"
+  }
 
   images_file = jsondecode(file("${path.module}/../../images.json"))
   registry    = trimsuffix(trimspace(try(local.orchestration_input.registry, "")), "/")
@@ -158,8 +172,7 @@ locals {
   }
 
   data_explorer_enabled = try(local.orchestration.data_explorer.enabled, false)
-  # StarRocks runs as non-root when its namespace requires it. Existing volumes are owned by root, so
-  # this is not the default.
+  # StarRocks runs as non-root when its namespace requires it, which is the default.
   starrocks_restricted = try(
     local.orchestration.data_explorer.restricted_pod_security,
     lookup(local.install.namespace_labels, "pod-security.kubernetes.io/enforce", "") == "restricted",
@@ -726,7 +739,11 @@ locals {
     service_account         = {}
     image_prepull_overrides = {}
   }
-  compute                           = merge(local.compute_defaults, try(local.orchestration.compute, {}))
+  compute = merge(local.compute_defaults, try(local.orchestration.compute, {}), {
+    namespace_defaults = merge(try(local.orchestration.compute.namespace_defaults, {}), {
+      labels = merge(local.restricted_namespace_labels, try(local.orchestration.compute.namespace_defaults.labels, {}))
+    })
+  })
   compute_object_store_bucket_input = try(local.compute.object_store.bucket, "")
   compute_object_store_bucket       = local.compute_object_store_bucket_input == null ? "" : tostring(local.compute_object_store_bucket_input)
 
@@ -970,7 +987,7 @@ locals {
 
     polaris = {
       tokenBroker = {
-        secretName = kubernetes_secret_v1.polaris_token_broker.metadata[0].name
+        secretName = local.polaris_token_broker.secret_name
       }
     }
   }
@@ -1081,21 +1098,28 @@ resource "kubernetes_secret_v1" "docker_hub_creds" {
 }
 
 # Polaris signs OAuth tokens with a shared RSA key pair so all replicas and
-# restarts validate previously issued tokens. The private key lives in Terraform state.
-resource "tls_private_key" "polaris_token_broker" {
-  algorithm = "RSA"
-  rsa_bits  = 4096
-}
-
+# restarts validate previously issued tokens. The key pair comes from the caller
+# (modules/zipline-polaris-token-broker-key generates one, and its private key lives
+# in Terraform state), or the caller names a Secret that exists already and this
+# module creates nothing. The key is generated outside this module so that it does
+# not need the tls provider.
+#
+# Before switching an existing install to existing_secret_name = "polaris-token-broker",
+# remove kubernetes_secret_v1.polaris_token_broker[0] from Terraform state with state rm.
+# Use the full address from state list, including any module prefix. Then set
+# existing_secret_name and plan the change. Otherwise count becomes zero and Terraform
+# deletes the Secret that Helm still references.
 resource "kubernetes_secret_v1" "polaris_token_broker" {
+  count = local.polaris_token_broker.create_secret ? 1 : 0
+
   metadata {
     name      = "polaris-token-broker"
     namespace = local.install.namespace
   }
 
   data = {
-    "private.pem" = tls_private_key.polaris_token_broker.private_key_pem_pkcs8
-    "public.pem"  = tls_private_key.polaris_token_broker.public_key_pem
+    "private.pem" = var.polaris_token_broker.private_key_pem
+    "public.pem"  = var.polaris_token_broker.public_key_pem
   }
 
   depends_on = [kubernetes_namespace_v1.this]

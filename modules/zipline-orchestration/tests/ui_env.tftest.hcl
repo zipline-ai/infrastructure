@@ -1,6 +1,10 @@
 mock_provider "helm" {}
 mock_provider "kubernetes" {}
 
+variables {
+  polaris_token_broker = { existing_secret_name = "polaris-token-broker" }
+}
+
 run "ui_env_names_are_unique_last_wins" {
   command = plan
   variables {
