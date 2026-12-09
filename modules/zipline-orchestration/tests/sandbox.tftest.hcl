@@ -62,3 +62,36 @@ run "token_only" {
     error_message = "A token-only configuration must not require an OAuth client secret."
   }
 }
+
+# The sandbox switches Unix users through file capabilities, which Restricted disables.
+run "sandbox_namespace_defaults_to_baseline" {
+  command = plan
+  variables {
+    orchestration = merge(var.orchestration, {
+      conf_repo = { url = "https://github.com/example/conf" }
+      install   = { namespace_labels = { "example.com/owner" = "data" } }
+    })
+  }
+  assert {
+    condition     = local.install.namespace_labels["pod-security.kubernetes.io/enforce"] == "baseline"
+    error_message = "Zipline's namespace must admit the sandbox pods."
+  }
+  assert {
+    condition     = local.compute.namespace_defaults.labels["pod-security.kubernetes.io/enforce"] == "restricted"
+    error_message = "Job namespaces must stay Restricted when the sandbox is on."
+  }
+}
+
+run "explicit_enforce_label_wins_over_the_sandbox_default" {
+  command = plan
+  variables {
+    orchestration = merge(var.orchestration, {
+      conf_repo = { url = "https://github.com/example/conf" }
+      install   = { namespace_labels = { "pod-security.kubernetes.io/enforce" = "privileged" } }
+    })
+  }
+  assert {
+    condition     = local.install.namespace_labels["pod-security.kubernetes.io/enforce"] == "privileged"
+    error_message = "A caller's enforce label must win."
+  }
+}

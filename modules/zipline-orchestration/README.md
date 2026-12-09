@@ -49,6 +49,41 @@ are unchanged.
 Teams still sync, but a team without a listed namespace cannot run jobs.
 Requires a Hub image that reads `CRUCIBLE_TEAM_NAMESPACE_PROVISIONING`.
 
+## Scope compute RBAC to individual namespaces
+
+When the chart manages compute RBAC, set
+`orchestration.compute.hub_manages_namespaces = false` and list every team's
+namespace in `orchestration.compute.namespaces`. Then add this map to
+`orchestration.extra_values`.
+
+```hcl
+extra_values = [{
+  compute = {
+    rbac = { namespaced = true }
+  }
+}]
+```
+
+The chart creates a Role and RoleBinding for the Spark driver, Flink JobManager,
+and compute submitter in each listed namespace. The Flink JobManager can read
+Deployments and the operator manages them. Keep
+`orchestration.compute.rbac_create` enabled so the chart creates the bindings.
+Add new team namespaces to the list before those teams submit jobs.
+
+## Upgrade to Helm provider v3
+
+The orchestration and add-ons modules require `hashicorp/helm` 3.x. The
+bundled AWS, existing EKS, Azure, and GKE roots already declare and configure
+v3. In the root that manages your release, run `terraform init -upgrade`
+(or `tofu init -upgrade`) to update the provider lock file, then review a
+plan before applying to an existing release.
+
+If you call either shared module from your own root, allow Helm provider 3.x
+in that root's provider constraints and migrate any Helm provider
+configuration and resources in that root. Helm v3 uses a `kubernetes = { ... }`
+object, a `registries = [...]` list, and `set = [...]` lists on releases.
+See the [Helm provider v3 upgrade guide](https://registry.terraform.io/providers/hashicorp/helm/latest/docs/guides/v3-upgrade-guide).
+
 ## Supply an existing Polaris token signing Secret
 
 The bundled AWS, existing EKS, Azure, and GKE roots generate the signing key
@@ -116,14 +151,25 @@ For existing deployments, set `enabled = true` before applying to retain
 Data Explorer. Applying with the default `false` removes the existing StarRocks
 release. A Terraform state migration preserves the release when enabled.
 
-When `install.namespace_labels` sets
-`pod-security.kubernetes.io/enforce = "restricted"`, StarRocks FE and CN run as
-non-root without capabilities, and a `MutatingAdmissionPolicy` adds their seccomp
-profile, which the StarRocks operator cannot set. The policy needs Kubernetes
-1.36 and permission to create cluster-scoped objects. Set
-`data_explorer.restricted_pod_security = true` if you label the namespace
-yourself. Do not turn this on for an existing Data Explorer without testing it:
-its volumes are owned by root.
+Zipline's namespace and every team's job namespace enforce the Restricted Pod
+Security Standard by default (`pod-security.kubernetes.io/enforce = "restricted"`
+in `install.namespace_labels` and `compute.namespace_defaults.labels`). Your own
+labels are merged on top; set that key to another level to opt out. A
+`compute.namespaces` entry's own labels override `compute.namespace_defaults`.
+
+If you set `conf_repo.url`, Zipline's namespace defaults to `baseline` instead.
+The sandbox runs each user's code as a separate Unix user, which Restricted
+blocks. Job namespaces stay Restricted. Do not set the label to `restricted` in
+`install.namespace_labels` with the sandbox on: its pods are then rejected.
+
+Under Restricted, StarRocks FE and CN run as non-root without capabilities, and a
+`MutatingAdmissionPolicy` adds the seccomp profile the StarRocks operator cannot
+set. The policy needs Kubernetes 1.36 and permission to create cluster-scoped
+objects. To keep StarRocks as before, set
+`pod-security.kubernetes.io/enforce = "baseline"` in `install.namespace_labels`;
+StarRocks follows that label. Setting `data_explorer.restricted_pod_security = false`
+alone is not enough: the namespace still enforces Restricted and rejects the FE
+and CN pods.
 
 ## Use a client-managed ingress controller
 
@@ -271,6 +317,28 @@ empty.
 Set `orchestration.sandbox.image` to the Sandbox repository and
 `orchestration.sandbox.egress.image` to the full egress proxy image reference
 when you deploy Sandbox.
+
+## Pin workload images by digest
+
+Add a map to `orchestration.extra_values` with a `digest` on any of
+`orchestration.hub`, `orchestration.eval`, `orchestration.ui`,
+`orchestration.fetcher`, or `orchestration.sandbox`. For example, to pin Hub,
+replace the example digest with the digest of your Hub image.
+
+```hcl
+extra_values = [{
+  orchestration = {
+    hub = {
+      digest = "sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+    }
+  }
+}]
+```
+
+Keep the existing image repository setting. The chart renders the pinned
+image as `repository@sha256:…`. A digest takes precedence over
+`global.version` for that workload. Workloads without a digest still use
+their normal tags, including the Spark 4 tag suffix for Hub and Eval.
 
 ## Use a client-managed Loki-compatible backend
 

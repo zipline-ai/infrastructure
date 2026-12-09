@@ -101,7 +101,7 @@ shape.
 | `orchestration.install.release_name` | `zipline-orchestration` | You need a different Helm release name. |
 | `orchestration.install.namespace` | `zipline-system` | You install Zipline into a different namespace. |
 | `orchestration.install.create_namespace` | `true` | The namespace is created outside Terraform. |
-| `orchestration.install.namespace_labels` | `{}` | The namespace needs labels such as admission or ownership metadata. |
+| `orchestration.install.namespace_labels` | `{"pod-security.kubernetes.io/enforce" = "restricted"}`, or `"baseline"` when `conf_repo.url` is set (merged under yours) | The namespace needs labels such as admission or ownership metadata. |
 | `orchestration.install.namespace_annotations` | `{}` | The namespace needs annotations. |
 | `orchestration.install.helm_wait` | `true` | You want to disable Helm waiting during iterative development. |
 | `orchestration.install.helm_timeout` | `300` | The release needs more or less time to become ready. |
@@ -356,7 +356,7 @@ namespace policy.
 | --- | --- | --- |
 | `orchestration.compute.default_namespace` | `zipline-default` | Jobs should default to another namespace. |
 | `orchestration.compute.namespaces` | `[{ name = "zipline-default", team = "default" }]` | You need multiple compute namespaces or team labels. |
-| `orchestration.compute.namespace_defaults` | `{}` | Compute namespaces need default labels, annotations, ResourceQuota, or LimitRange settings. |
+| `orchestration.compute.namespace_defaults` | `labels` include `pod-security.kubernetes.io/enforce = "restricted"` (merged under yours) | Compute namespaces need default labels, annotations, ResourceQuota, or LimitRange settings. |
 | `orchestration.compute.pod_security` | `{}` | Job pods need other UIDs or security contexts, or need them without the `enforce: restricted` label. |
 | `orchestration.compute.spark_service_account` | `spark-operator-spark` | Spark jobs use a non-default service account name. |
 | `orchestration.compute.flink_service_account` | `flink` | Flink jobs use a non-default service account name. |

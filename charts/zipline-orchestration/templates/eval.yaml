@@ -38,7 +38,7 @@ spec:
       {{- end }}
       containers:
         - name: eval
-          image: "{{ required "orchestration.eval.image is required" .Values.orchestration.eval.image }}:{{ include "zipline-orchestration.spark4Version" . }}"
+          image: {{ include "zipline-orchestration.imageRef" (list (required "orchestration.eval.image is required" .Values.orchestration.eval.image) (include "zipline-orchestration.spark4Version" .) .Values.orchestration.eval.digest) | quote }}
           securityContext:
             {{- include "zipline-orchestration.restrictedContainerSecurityContext" $ | nindent 12 }}
             runAsUser: {{ .Values.orchestration.eval.runAsUser }}

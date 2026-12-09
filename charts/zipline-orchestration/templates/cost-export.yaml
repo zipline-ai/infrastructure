@@ -3,6 +3,10 @@
 {{- $name := "cost-export" }}
 {{- $labels := include "zipline-orchestration.labels" . }}
 {{- $sparkServiceAccount := .Values.compute.serviceAccount.sparkName }}
+{{- $sparkOverrides := (.Values.compute.podSecurity | default dict).spark | default dict }}
+{{- $sparkSecurity := dict
+  "pod" (mergeOverwrite (include "zipline-orchestration.restrictedPodSecurityContext" . | fromYaml) (deepCopy ($sparkOverrides.pod | default dict)))
+  "container" (mergeOverwrite (include "zipline-orchestration.restrictedContainerSecurityContext" . | fromYaml) (deepCopy ($sparkOverrides.container | default dict))) }}
 {{- $runtimeClient := default dict .Values.polaris.bootstrap.runtimeClient }}
 {{- $credentialSecret := default dict $runtimeClient.credentialsSecret }}
 {{- $credentialSecretName := default "polaris-client-credentials" $credentialSecret.name }}
@@ -66,8 +70,8 @@ subjects:
     name: {{ $sparkServiceAccount }}
     namespace: {{ $ce.namespace }}
 ---
-# A hook, not a release resource: the Spark operator in this same release must
-# have injected its webhook CA first, which cost-export-webhook-gate.yaml waits for.
+# Stays a hook because existing installs created it as one, so Helm does not own it and would
+# refuse to adopt it as a release resource on upgrade.
 apiVersion: sparkoperator.k8s.io/v1beta2
 kind: ScheduledSparkApplication
 metadata:
@@ -77,6 +81,7 @@ metadata:
     {{- $labels | nindent 4 }}
   annotations:
     "helm.sh/hook": post-install,post-upgrade,post-rollback
+    # After cost-export-webhook-gate, which renders only when the Spark operator webhook is on.
     "helm.sh/hook-weight": "2"
     "helm.sh/hook-delete-policy": before-hook-creation
     checksum/script: {{ printf "%s%s" (.Files.Get "files/cost-export.py") (.Files.Get "files/cost-export-init.py") | sha256sum }}
@@ -139,62 +144,83 @@ spec:
     restartPolicy:
       type: Never
     timeToLiveSeconds: 259200
-    volumes:
-      - name: scripts
-        configMap:
-          name: {{ $name }}
-      - name: init
-        emptyDir: {}
+    # Pod settings go in pod templates, which spark-submit applies itself. The operator applies the
+    # equivalent driver and executor fields only through its webhook, which this chart turns off.
     driver:
       serviceAccount: {{ $sparkServiceAccount }}
       cores: {{ $ce.driver.cores }}
       memory: {{ $ce.driver.memory | quote }}
-      priorityClassName: {{ $ce.priorityClassName }}
       labels:
         app.kubernetes.io/name: {{ $name }}
         zipline.ai/engine: spark
         zipline.ai/role: driver
-      env:
-        - name: POLARIS_CREDENTIAL_FILE
-          value: /opt/cost-export-init/polaris-credential
-      volumeMounts:
-        - name: scripts
-          mountPath: /opt/cost-export
-        - name: init
-          mountPath: /opt/cost-export-init
-      initContainers:
-        - name: init
-          image: {{ include "zipline-orchestration.sparkImage" . | quote }}
-          command: ["python3", "/opt/cost-export/cost-export-init.py"]
-          env:
-            - name: ENGINE_JAR
-              value: {{ $engineJar | quote }}
-            - name: ENGINE_JAR_PATH
-              value: /opt/cost-export-init/engine.jar
-            - name: POLARIS_SECRET_NAMESPACE
-              value: {{ .Release.Namespace }}
-            - name: POLARIS_SECRET_NAME
-              value: {{ $credentialSecretName | quote }}
-            - name: POLARIS_SECRET_KEY
-              value: {{ $credentialSecretKey | quote }}
-            - name: POLARIS_CREDENTIAL_FILE
-              value: /opt/cost-export-init/polaris-credential
-          volumeMounts:
+      template:
+        spec:
+          priorityClassName: {{ $ce.priorityClassName }}
+          # The same contexts the Hub puts on Spark job pods, so the driver runs in a Restricted namespace.
+          securityContext:
+            {{- $sparkSecurity.pod | toYaml | nindent 12 }}
+          {{- with $ce.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with $ce.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumes:
             - name: scripts
-              mountPath: /opt/cost-export
+              configMap:
+                name: {{ $name }}
             - name: init
-              mountPath: /opt/cost-export-init
-      {{- with $ce.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with $ce.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+              emptyDir: {}
+          initContainers:
+            - name: init
+              image: {{ include "zipline-orchestration.sparkImage" . | quote }}
+              securityContext:
+                {{- $sparkSecurity.container | toYaml | nindent 16 }}
+              command: ["python3", "/opt/cost-export/cost-export-init.py"]
+              env:
+                - name: ENGINE_JAR
+                  value: {{ $engineJar | quote }}
+                - name: ENGINE_JAR_PATH
+                  value: /opt/cost-export-init/engine.jar
+                - name: POLARIS_SECRET_NAMESPACE
+                  value: {{ .Release.Namespace }}
+                - name: POLARIS_SECRET_NAME
+                  value: {{ $credentialSecretName | quote }}
+                - name: POLARIS_SECRET_KEY
+                  value: {{ $credentialSecretKey | quote }}
+                - name: POLARIS_CREDENTIAL_FILE
+                  value: /opt/cost-export-init/polaris-credential
+              volumeMounts:
+                - name: scripts
+                  mountPath: /opt/cost-export
+                - name: init
+                  mountPath: /opt/cost-export-init
+          containers:
+            - name: spark-kubernetes-driver
+              securityContext:
+                {{- $sparkSecurity.container | toYaml | nindent 16 }}
+              env:
+                - name: POLARIS_CREDENTIAL_FILE
+                  value: /opt/cost-export-init/polaris-credential
+              volumeMounts:
+                - name: scripts
+                  mountPath: /opt/cost-export
+                - name: init
+                  mountPath: /opt/cost-export-init
     # Required by the CRD; local mode never starts an executor.
     executor:
       instances: 1
       cores: 1
       memory: 1g
+      template:
+        spec:
+          securityContext:
+            {{- $sparkSecurity.pod | toYaml | nindent 12 }}
+          containers:
+            - name: spark-kubernetes-executor
+              securityContext:
+                {{- $sparkSecurity.container | toYaml | nindent 16 }}
 {{- end }}

@@ -79,21 +79,41 @@ run "reject_non_boolean" {
   expect_failures = [var.orchestration]
 }
 
-run "unrestricted_starrocks_is_unchanged" {
+run "restricted_by_default" {
   command = plan
   variables {
     orchestration = merge(var.orchestration, {
       data_explorer = { enabled = true }
+      install       = { namespace_labels = { "example.com/owner" = "data" } }
+      values        = { starrocks = { feConfig = { run_mode = "shared_data" } } }
+    })
+  }
+  assert {
+    condition     = yamldecode(helm_release.starrocks[0].values[0]).starrocks.starrocksFESpec.runAsNonRoot == true
+    error_message = "StarRocks must run as non-root by default, even when the caller adds namespace labels."
+  }
+  assert {
+    condition     = yamldecode(reverse(helm_release.this.values)[0]).starrocks.restrictedPodSecurity == true
+    error_message = "The seccomp policy must be installed by default."
+  }
+}
+
+run "unrestricted_starrocks_when_opted_out" {
+  command = plan
+  variables {
+    orchestration = merge(var.orchestration, {
+      data_explorer = { enabled = true }
+      install       = { namespace_labels = { "pod-security.kubernetes.io/enforce" = "baseline" } }
       values        = { starrocks = { feConfig = { run_mode = "shared_data" } } }
     })
   }
   assert {
     condition     = !can(yamldecode(helm_release.starrocks[0].values[0]).starrocks.starrocksFESpec.runAsNonRoot)
-    error_message = "StarRocks must not change user unless its namespace requires it."
+    error_message = "StarRocks must not change user when the namespace opts out of Restricted."
   }
   assert {
     condition     = yamldecode(reverse(helm_release.this.values)[0]).starrocks.restrictedPodSecurity == false
-    error_message = "The seccomp policy must be off by default."
+    error_message = "The seccomp policy must be off when the namespace opts out of Restricted."
   }
 }
 
