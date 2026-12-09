@@ -84,6 +84,50 @@ configuration and resources in that root. Helm v3 uses a `kubernetes = { ... }`
 object, a `registries = [...]` list, and `set = [...]` lists on releases.
 See the [Helm provider v3 upgrade guide](https://registry.terraform.io/providers/hashicorp/helm/latest/docs/guides/v3-upgrade-guide).
 
+## Supply an existing Polaris token signing Secret
+
+The bundled AWS, existing EKS, Azure, and GKE roots generate the signing key
+and pass it to this module. On upgrade, their Terraform state moves preserve
+the existing key. Review the plan before applying and verify that it shows
+the key moving to the new module address.
+
+If you call this shared module directly, you can pass the signing key output
+from `../zipline-polaris-token-broker-key` or point the module at an existing
+Secret.
+
+If an existing install calls this module directly and starts using the key
+module, move the old key in state first. Otherwise Terraform creates a new key
+and tokens Polaris already issued stop working. Add this to your root, with your
+own module names:
+
+```hcl
+moved {
+  from = module.zipline_orchestration.tls_private_key.polaris_token_broker
+  to   = module.polaris_token_broker_key.tls_private_key.this
+}
+```
+
+To use an existing Secret, add this argument to the module call.
+
+```hcl
+polaris_token_broker = {
+  existing_secret_name = "polaris-token-broker"
+}
+```
+
+Create the Secret in the Helm release namespace with `private.pem` containing
+the PKCS#8 RSA private key and `public.pem` containing the matching X.509
+SubjectPublicKeyInfo public key.
+
+If Terraform already manages the same Secret, remove its resource instance
+from state before changing the input. Otherwise the plan deletes the Secret. Run
+`terraform state list` and pass the full address it shows, including the module
+prefix, to `terraform state rm`. The address ends in
+`kubernetes_secret_v1.polaris_token_broker` before you apply this upgrade, and in
+`kubernetes_secret_v1.polaris_token_broker[0]` after it.
+Then set `existing_secret_name` and verify the plan preserves the Secret.
+Keep the same key pair if previously issued tokens must remain valid.
+
 ## Data Explorer
 
 Data Explorer is disabled by default. Add this field to the existing
