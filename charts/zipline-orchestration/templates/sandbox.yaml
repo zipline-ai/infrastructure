@@ -33,7 +33,7 @@ spec:
         fsGroup: 1001
       containers:
         - name: sandbox
-          image: "{{ .Values.orchestration.sandbox.image }}:{{ .Values.global.version }}"
+          image: {{ include "zipline-orchestration.imageRef" (list .Values.orchestration.sandbox.image .Values.global.version .Values.orchestration.sandbox.digest) | quote }}
           imagePullPolicy: Always
           args: ["uvicorn", "zipline_sandbox.app:app", "--host", "0.0.0.0", "--port", {{ .Values.orchestration.sandbox.port | quote }}]
           env:
