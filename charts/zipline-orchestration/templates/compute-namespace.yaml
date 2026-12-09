@@ -8,9 +8,13 @@
 {{- $name := $namespace.name | default (include "zipline-orchestration.computeDefaultNamespace" $root) }}
 {{- $labels := merge (dict) ($namespace.labels | default dict) ($defaults.labels | default dict) }}
 {{- $annotations := merge (dict) ($namespace.annotations | default dict) ($defaults.annotations | default dict) }}
+{{- if $root.Values.compute.retainNamespaces }}
+{{- $_ := set $annotations "helm.sh/resource-policy" "keep" }}
+{{- end }}
 {{- $quota := $namespace.resourceQuota | default ($defaults.resourceQuota | default dict) }}
 {{- $quotaHard := $quota.hard | default dict }}
 {{- $modeQuotas := get ($root.Values.compute.modeResourceQuotas | default dict) $name | default dict }}
+{{- if or (not (hasKey $root.Values.compute "createNamespaces")) $root.Values.compute.createNamespaces }}
 ---
 apiVersion: v1
 kind: Namespace
@@ -30,6 +34,7 @@ metadata:
   annotations:
     {{- toYaml . | nindent 4 }}
   {{- end }}
+{{- end }}
 {{- range $mode, $modeQuota := $modeQuotas }}
 {{- $modeQuotaEnabled := true }}
 {{- if hasKey $modeQuota "enabled" }}

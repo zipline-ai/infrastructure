@@ -81,6 +81,15 @@ compute:
     ray:
       pod: { runAsUser: 1000, fsGroup: 1000 }
       container: {}
+  # false: the namespaces in compute.namespaces exist already and the chart does not create the
+  # Namespace objects. It still renders everything inside them (service accounts, RoleBindings, quotas,
+  # LimitRange). The namespaces must carry the labels the chart would set, at least
+  # zipline.ai/namespace-type=compute (the Spark operator's jobNamespaceSelector) and zipline.ai/team.
+  createNamespaces: true
+  # Before disabling createNamespaces on an existing Helm release, upgrade once with
+  # both createNamespaces and retainNamespaces enabled. Verify the release manifest
+  # records helm.sh/resource-policy: keep on each Namespace before disabling creation.
+  retainNamespaces: false
   namespaces:
     - name: zipline-default
       team: default

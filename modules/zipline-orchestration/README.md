@@ -128,6 +128,33 @@ prefix, to `terraform state rm`. The address ends in
 Then set `existing_secret_name` and verify the plan preserves the Secret.
 Keep the same key pair if previously issued tokens must remain valid.
 
+## Use pre-existing compute namespaces
+
+Set `orchestration.compute.hub_manages_namespaces = false` and list the
+namespaces and their teams in `orchestration.compute.namespaces`. Create
+each namespace before applying, with labels `zipline.ai/namespace-type=compute`
+and `zipline.ai/team` set to its team. Then add this map to
+`orchestration.extra_values`.
+
+```hcl
+extra_values = [{
+  compute = {
+    createNamespaces = false
+  }
+}]
+```
+
+The chart continues to install service accounts, RoleBindings, and any
+configured quotas and limits inside those namespaces.
+
+If the current Helm release manages these namespaces, use two upgrades.
+First add `retainNamespaces = true` under `compute` and keep
+`createNamespaces = true`. Apply, then verify with
+`helm get manifest <release> -n <release-namespace>` that each compute
+Namespace has the `helm.sh/resource-policy: keep` annotation. After that,
+set `createNamespaces = false` and apply again. Switching directly can
+delete the Helm-managed namespaces and the workloads inside them.
+
 ## Data Explorer
 
 Data Explorer is disabled by default. Add this field to the existing
