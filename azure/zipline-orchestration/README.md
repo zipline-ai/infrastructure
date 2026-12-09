@@ -63,6 +63,33 @@ has them. They are git-ignored and live only next to that environment's tfvars:
 Edit an overlay locally, apply, then push it back with
 `../../push_crucible_config.sh azure`.
 
+## Stand Up a New Environment
+
+A new environment keeps its Terraform state, its config, and its artifacts in one
+artifact container. That container must exist before `tofu init`, so
+`bootstrap_azure_state.sh` creates it in a separate resource group that
+`tofu destroy` does not touch.
+
+```shell
+# From the repository root. Creates <env>-zipline-state-rg, storage account
+# zipline<env>az, and container zipline-<env>-artifacts, then writes backend.hcl.
+./bootstrap_azure_state.sh canary
+```
+
+Then write the environment's tfvars with the values the script prints
+(`artifact_prefix`, `storage_account_name`, `storage_account_resource_group`, and
+`artifact_container_managed = false`), and run `tofu init -backend-config=backend.hcl`
+and `tofu plan`.
+
+The Azure canary (`canary-azure.zipline.ai`) uses this layout. Its config lives in
+`ziplinecanaryaz/zipline-canary-artifacts/config/zipline-orchestration`:
+
+```shell
+./pull_canary_config.sh azure   # replaces any local Crucible config in this directory
+./diff_canary_config.sh azure
+./push_canary_config.sh azure
+```
+
 ## Required Inputs
 
 Set these for every environment.
