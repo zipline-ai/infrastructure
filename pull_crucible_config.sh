@@ -94,6 +94,8 @@ clean_ignored_config_files() {
     -name 'dns-provider.tf' -o \
     -name 'cloudflare.tf' -o \
     -name 'github.tf' -o \
+    -name 'ci-access.tf' -o \
+    -name 'demo-generator.tf' -o \
     -name '.crucible-config' -o \
     -name 'crucible-config' \
   \) -exec rm -rf {} +
@@ -181,7 +183,9 @@ EOF
     mv "${tmp_tfvars}" "${dest}/crucible.auto.tfvars.json"
     trap - EXIT
 
-    download_optional_azure_blob "${storage_account}" "${container}" "${prefix}/dns-provider.tf" "${dest}/dns-provider.tf"
+    for overlay in dns-provider.tf ci-access.tf demo-generator.tf github.tf; do
+      download_optional_azure_blob "${storage_account}" "${container}" "${prefix}/${overlay}" "${dest}/${overlay}"
+    done
     download_optional_azure_blob "${storage_account}" "${container}" "${prefix}/dns.auto.tfvars.json" "${dest}/dns.auto.tfvars.json"
     download_optional_azure_blob "${storage_account}" "${container}" "${prefix}/.terraform.lock.hcl" "${dest}/.terraform.lock.hcl"
 

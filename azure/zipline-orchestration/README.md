@@ -50,6 +50,19 @@ Run with a backend configured for the target environment:
 tofu init -reconfigure -backend-config=backend.hcl
 ```
 
+The pull also fetches environment-specific overlay files when the config store
+has them. They are git-ignored and live only next to that environment's tfvars:
+
+| File | Contents |
+| --- | --- |
+| `dns-provider.tf` | Cloudflare record for the ingress IP. |
+| `ci-access.tf` | Cluster and artifact-container access for CI principals. |
+| `demo-generator.tf` | Daily demo data generator jobs. |
+| `github.tf` | GitHub Actions variables that CI reads. Run tofu with `GITHUB_TOKEN` set. |
+
+Edit an overlay locally, apply, then push it back with
+`../../push_crucible_config.sh azure`.
+
 ## Required Inputs
 
 Set these for every environment.
