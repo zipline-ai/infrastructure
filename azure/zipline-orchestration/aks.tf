@@ -32,14 +32,15 @@ resource "azurerm_kubernetes_cluster" "main" {
     labels_allowed      = local.cloud_args.monitor_metrics_labels_allowed
   }
 
+  # min_count and max_count are null on a fixed-size pool, because azurerm rejects them there.
   default_node_pool {
     name                        = local.default_node_pool.name
     vm_size                     = local.default_node_pool.vm_size
     vnet_subnet_id              = azurerm_subnet.aks.id
     enable_auto_scaling         = local.default_node_pool.auto_scaling_enabled
     node_count                  = local.default_node_pool.node_count
-    min_count                   = local.default_node_pool.min_count
-    max_count                   = local.default_node_pool.max_count
+    min_count                   = local.default_node_pool.auto_scaling_enabled ? local.default_node_pool.min_count : null
+    max_count                   = local.default_node_pool.auto_scaling_enabled ? local.default_node_pool.max_count : null
     os_disk_size_gb             = local.default_node_pool.os_disk_size_gb
     os_disk_type                = local.default_node_pool.os_disk_type
     os_sku                      = local.default_node_pool.os_sku
@@ -76,8 +77,8 @@ resource "azurerm_kubernetes_cluster_node_pool" "user" {
   mode                  = try(each.value.mode, "User")
   enable_auto_scaling   = try(each.value.auto_scaling_enabled, true)
   node_count            = try(each.value.node_count, 0)
-  min_count             = try(each.value.min_count, 0)
-  max_count             = try(each.value.max_count, 3)
+  min_count             = try(each.value.auto_scaling_enabled, true) ? try(each.value.min_count, 0) : null
+  max_count             = try(each.value.auto_scaling_enabled, true) ? try(each.value.max_count, 3) : null
   os_sku                = try(each.value.os_sku, "Ubuntu")
   os_disk_type          = try(each.value.os_disk_type, "Managed")
   os_disk_size_gb       = try(each.value.os_disk_size_gb, 128)

@@ -53,30 +53,40 @@ download_optional_gcs_object() {
   fi
 }
 
-download_optional_azure_blob() {
+# Exits on a failed lookup: treating it as "absent" would drop an overlay, and the next plan
+# would destroy that overlay's resources.
+azure_blob_exists() {
   local storage_account="$1"
   local container="$2"
   local name="$3"
-  local dest="$4"
+  local result
 
-  if [ "$(az storage blob exists \
+  result="$(az storage blob exists \
     --account-name "${storage_account}" \
     --container-name "${container}" \
     --name "${name}" \
     --auth-mode login \
     --query exists \
-    --output tsv)" = "true" ]; then
-    az storage blob download \
-      --account-name "${storage_account}" \
-      --container-name "${container}" \
-      --name "${name}" \
-      --file "${dest}" \
-      --auth-mode login \
-      --overwrite true \
-      --output none
-  else
-    rm -f "${dest}"
-  fi
+    --output tsv)" || result=""
+  case "${result}" in
+    true) return 0 ;;
+    false) return 1 ;;
+    *)
+      echo "Could not check whether ${storage_account}/${container}/${name} exists." >&2
+      exit 1
+      ;;
+  esac
+}
+
+download_azure_blob() {
+  az storage blob download \
+    --account-name "$1" \
+    --container-name "$2" \
+    --name "$3" \
+    --file "$4" \
+    --auth-mode login \
+    --overwrite true \
+    --output none
 }
 
 clean_ignored_config_files() {
@@ -94,6 +104,9 @@ clean_ignored_config_files() {
     -name 'dns-provider.tf' -o \
     -name 'cloudflare.tf' -o \
     -name 'github.tf' -o \
+    -name 'ci-access.tf' -o \
+    -name 'demo-generator.tf' -o \
+    -name 'schema-registry.tf' -o \
     -name '.crucible-config' -o \
     -name 'crucible-config' \
   \) -exec rm -rf {} +
@@ -146,44 +159,32 @@ Local files are intentionally ignored by git:
 EOF
     ;;
   azure)
-    storage_account="${AZURE_CONFIG_STORAGE_ACCOUNT:-ziplineai2}"
-    container="${AZURE_CONFIG_CONTAINER:-dev-zipline-vars}"
+    storage_account="${AZURE_CONFIG_STORAGE_ACCOUNT:-ziplinecanaryaz}"
+    container="${AZURE_CONFIG_CONTAINER:-zipline-canary-artifacts}"
     prefix="${AZURE_CONFIG_PREFIX:-crucible-azure/zipline-orchestration}"
     dest="${CRUCIBLE_CONFIG_DIR:-${repo_root}/azure/zipline-orchestration}"
 
     mkdir -p "${dest}"
 
-    tmp_backend="$(mktemp "${dest}/backend.hcl.XXXXXX")"
-    tmp_tfvars="$(mktemp "${dest}/crucible.auto.tfvars.json.XXXXXX")"
-    trap 'rm -f "${tmp_backend:-}" "${tmp_tfvars:-}"' EXIT
+    # Download everything before touching local config, so a failed download leaves it intact.
+    stage="$(mktemp -d "${dest}/.pull.XXXXXX")"
+    trap 'rm -rf "${stage:-}"' EXIT
 
-    az storage blob download \
-      --account-name "${storage_account}" \
-      --container-name "${container}" \
-      --name "${prefix}/backend.hcl" \
-      --file "${tmp_backend}" \
-      --auth-mode login \
-      --overwrite true \
-      --output none
+    download_azure_blob "${storage_account}" "${container}" "${prefix}/backend.hcl" "${stage}/backend.hcl"
+    download_azure_blob "${storage_account}" "${container}" "${prefix}/crucible.auto.tfvars.json" \
+      "${stage}/crucible.auto.tfvars.json"
+    require_grouped_tfvars azure "${stage}/crucible.auto.tfvars.json"
 
-    az storage blob download \
-      --account-name "${storage_account}" \
-      --container-name "${container}" \
-      --name "${prefix}/crucible.auto.tfvars.json" \
-      --file "${tmp_tfvars}" \
-      --auth-mode login \
-      --overwrite true \
-      --output none
+    for optional in dns-provider.tf ci-access.tf demo-generator.tf schema-registry.tf github.tf dns.auto.tfvars.json .terraform.lock.hcl; do
+      if azure_blob_exists "${storage_account}" "${container}" "${prefix}/${optional}"; then
+        download_azure_blob "${storage_account}" "${container}" "${prefix}/${optional}" "${stage}/${optional}"
+      fi
+    done
 
-    require_grouped_tfvars azure "${tmp_tfvars}"
     clean_ignored_config_files "${dest}"
-    mv "${tmp_backend}" "${dest}/backend.hcl"
-    mv "${tmp_tfvars}" "${dest}/crucible.auto.tfvars.json"
+    find "${stage}" -mindepth 1 -maxdepth 1 -exec mv {} "${dest}/" \;
+    rmdir "${stage}"
     trap - EXIT
-
-    download_optional_azure_blob "${storage_account}" "${container}" "${prefix}/dns-provider.tf" "${dest}/dns-provider.tf"
-    download_optional_azure_blob "${storage_account}" "${container}" "${prefix}/dns.auto.tfvars.json" "${dest}/dns.auto.tfvars.json"
-    download_optional_azure_blob "${storage_account}" "${container}" "${prefix}/.terraform.lock.hcl" "${dest}/.terraform.lock.hcl"
 
     cat <<EOF
 Pulled Azure Crucible orchestration config from:

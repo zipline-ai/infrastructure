@@ -15,7 +15,7 @@ resource "azurerm_storage_data_lake_gen2_path" "spark_events" {
   count = local.spark_event_log_managed ? 1 : 0
 
   path               = local.spark_event_log_path
-  filesystem_name    = local.cloud_args.warehouse_container_name
+  filesystem_name    = local.warehouse_container_name
   storage_account_id = data.azurerm_storage_account.shared.id
   resource           = "directory"
 

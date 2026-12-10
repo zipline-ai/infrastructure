@@ -38,6 +38,8 @@ locals {
     database_backup_retention_days          = 7
     database_public_network_access_enabled  = false
     logs_container_name                     = ""
+    warehouse_container_name                = ""
+    artifact_container_managed              = true
     storage_path_prefix                     = ""
     ingress_load_balancer_ip                = ""
     load_balancer_resource_group            = ""
@@ -64,6 +66,7 @@ locals {
   keyvault_id                      = local.use_existing_keyvault ? trimsuffix(local.cloud_args.existing_keyvault_id, "/") : azurerm_key_vault.main[0].id
   workload_identity_name           = local.cloud_args.workload_identity_name != "" ? local.cloud_args.workload_identity_name : "${local.name_prefix}-workload-identity"
   storage_account_resource_group   = local.cloud_args.storage_account_resource_group != "" ? local.cloud_args.storage_account_resource_group : local.resource_group_name
+  warehouse_container_name         = trimspace(local.cloud_args.warehouse_container_name) != "" ? local.cloud_args.warehouse_container_name : "zipline-${local.name_prefix}-warehouse"
   database_name                    = local.cloud_args.database_name != "" ? local.cloud_args.database_name : try(var.orchestration.database.name, "execution_info")
   database_server_name             = local.cloud_args.database_server_name != "" ? local.cloud_args.database_server_name : "${local.name_prefix}-zipline-orch-instance"
   database_credentials_secret_name = local.cloud_args.database_credentials_secret_name != "" ? local.cloud_args.database_credentials_secret_name : "${local.name_prefix}-postgres-credentials"
@@ -118,7 +121,7 @@ locals {
     }
     compute = {
       object_store = {
-        bucket = local.cloud_args.warehouse_container_name
+        bucket = local.warehouse_container_name
         region = local.cloud_args.location
       }
       spark_event_log_dir = local.spark_event_log_dir
@@ -225,8 +228,8 @@ locals {
 
   normalized_storage_path     = trim(local.cloud_args.storage_path_prefix, "/")
   storage_path_prefix_segment = local.normalized_storage_path == "" ? "" : "${local.normalized_storage_path}/"
-  abfs_base_uri               = "abfss://${local.cloud_args.warehouse_container_name}@${local.cloud_args.storage_account_name}.dfs.core.windows.net/${local.storage_path_prefix_segment}"
-  spark_event_log_uri_prefix  = "abfss://${local.cloud_args.warehouse_container_name}@${local.cloud_args.storage_account_name}.dfs.core.windows.net/"
+  abfs_base_uri               = "abfss://${local.warehouse_container_name}@${local.cloud_args.storage_account_name}.dfs.core.windows.net/${local.storage_path_prefix_segment}"
+  spark_event_log_uri_prefix  = "abfss://${local.warehouse_container_name}@${local.cloud_args.storage_account_name}.dfs.core.windows.net/"
   spark_event_log_dir         = try(var.orchestration.compute.spark_event_log_dir, "") != "" ? var.orchestration.compute.spark_event_log_dir : "${local.spark_event_log_uri_prefix}spark-events"
   spark_event_log_managed     = startswith(local.spark_event_log_dir, local.spark_event_log_uri_prefix)
   spark_event_log_path        = trim(trimprefix(local.spark_event_log_dir, local.spark_event_log_uri_prefix), "/")
@@ -246,9 +249,13 @@ locals {
   artifact_container_name  = split("@", local.artifact_prefix_location)[0]
   logs_container_name      = local.cloud_args.logs_container_name != "" ? local.cloud_args.logs_container_name : "zipline-logs-${local.deployment.customer_name}"
 
+  # Turn off when the artifact container already exists outside this root, for example when it
+  # also holds this root's Terraform state and so must exist before init.
+  artifact_container_managed = local.cloud_args.artifact_container_managed
+
   storage_container_names = toset(distinct(compact([
-    local.artifact_container_name,
-    local.cloud_args.warehouse_container_name,
+    local.artifact_container_managed ? local.artifact_container_name : "",
+    local.warehouse_container_name,
     local.logs_container_name,
   ])))
 
@@ -295,7 +302,7 @@ locals {
       feConfig = {
         run_mode                                = "shared_data"
         cloud_native_storage_type               = "ADLS2"
-        azure_adls2_path                        = "${local.cloud_args.warehouse_container_name}/dataexplorer"
+        azure_adls2_path                        = "${local.warehouse_container_name}/dataexplorer"
         azure_adls2_endpoint                    = "https://${local.cloud_args.storage_account_name}.dfs.core.windows.net"
         azure_adls2_oauth2_use_managed_identity = true
         azure_adls2_oauth2_client_id            = local.workload_identity_client_id
