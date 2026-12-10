@@ -99,7 +99,7 @@ The Azure canary (`canary-azure.zipline.ai`) uses this layout. Its config lives 
 `ziplinecanaryaz/zipline-canary-artifacts/config/zipline-orchestration`:
 
 ```shell
-../../pull_canary_config.sh azure   # replaces any local Crucible config in this directory
+../../pull_canary_config.sh azure   # replaces all local config in this directory, including canary tfvars; push edits first
 ../../diff_canary_config.sh azure
 ../../push_canary_config.sh azure
 ```

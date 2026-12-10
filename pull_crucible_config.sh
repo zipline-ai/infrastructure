@@ -182,7 +182,7 @@ EOF
     done
 
     clean_ignored_config_files "${dest}"
-    find "${stage}" -mindepth 1 -maxdepth 1 -exec mv -t "${dest}" {} +
+    find "${stage}" -mindepth 1 -maxdepth 1 -exec mv {} "${dest}/" \;
     rmdir "${stage}"
     trap - EXIT
 
