@@ -70,16 +70,22 @@ artifact container. That container must exist before `tofu init`, so
 `bootstrap_azure_state.sh` creates it in a separate resource group that
 `tofu destroy` does not touch.
 
+Run these from `azure/zipline-orchestration`, like the commands above:
+
 ```shell
-# From the repository root. Creates <env>-zipline-state-rg, storage account
-# zipline<env>az, and container zipline-<env>-artifacts, then writes backend.hcl.
-./bootstrap_azure_state.sh canary
+# Creates <env>-zipline-state-rg, storage account zipline<env>az, and container
+# zipline-<env>-artifacts, then writes backend.hcl into this directory.
+../../bootstrap_azure_state.sh canary
 ```
 
 Then write the environment's tfvars with the values the script prints
-(`artifact_prefix`, `storage_account_name`, `storage_account_resource_group`, and
-`artifact_container_managed = false`), and run `tofu init -backend-config=backend.hcl`
-and `tofu plan`.
+(`artifact_prefix`, `location`, `storage_account_name`,
+`storage_account_resource_group`, and `artifact_container_managed = false`), and run:
+
+```shell
+tofu init -backend-config=backend.hcl
+tofu plan
+```
 
 Check the region before you bootstrap. Our subscription cannot create PostgreSQL
 Flexible Servers in westus2, so the script defaults to westus. westus does not
@@ -92,9 +98,9 @@ The Azure canary (`canary-azure.zipline.ai`) uses this layout. Its config lives 
 `ziplinecanaryaz/zipline-canary-artifacts/config/zipline-orchestration`:
 
 ```shell
-./pull_canary_config.sh azure   # replaces any local Crucible config in this directory
-./diff_canary_config.sh azure
-./push_canary_config.sh azure
+../../pull_canary_config.sh azure   # replaces any local Crucible config in this directory
+../../diff_canary_config.sh azure
+../../push_canary_config.sh azure
 ```
 
 ## Required Inputs

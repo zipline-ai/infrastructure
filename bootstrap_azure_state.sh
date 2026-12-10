@@ -30,6 +30,13 @@ if ! [[ "${storage_account}" =~ ^[a-z0-9]{3,24}$ ]]; then
   echo "Storage account name '${storage_account}' must be 3-24 lowercase letters and digits; set AZURE_STATE_STORAGE_ACCOUNT." >&2
   exit 1
 fi
+# Container names: 3-63 chars of lowercase letters, digits and single hyphens, starting and
+# ending with a letter or digit. Checked here because a bad name otherwise fails after the
+# account exists, and the role-assignment retry loop reports it as an RBAC error.
+if ! [[ "${container}" =~ ^[a-z0-9]([a-z0-9]|-[a-z0-9])+$ ]] || [ "${#container}" -lt 3 ] || [ "${#container}" -gt 63 ]; then
+  echo "Container name '${container}' must be 3-63 lowercase letters, digits and single hyphens; set AZURE_STATE_CONTAINER." >&2
+  exit 1
+fi
 
 az group create --name "${resource_group}" --location "${location}" --output none
 
@@ -44,8 +51,8 @@ az storage account create \
   --allow-blob-public-access false \
   --output none
 
-# Blob versioning is unavailable with a hierarchical namespace, so soft delete is
-# what protects the state file from accidental overwrites and deletes.
+# Blob versioning is unavailable with a hierarchical namespace. Soft delete recovers a
+# deleted state file or container, but on HNS accounts it cannot recover an overwrite.
 az storage account blob-service-properties update \
   --account-name "${storage_account}" \
   --resource-group "${resource_group}" \
@@ -96,6 +103,7 @@ Wrote ${backend_file}.
 
 In the environment's tfvars, set:
   orchestration.deployment.artifact_prefix = "abfss://${container}@${storage_account}.dfs.core.windows.net/zipline/artifacts"
+  azure.location                           = "${location}"
   azure.storage_account_name               = "${storage_account}"
   azure.storage_account_resource_group     = "${resource_group}"
   azure.artifact_container_managed         = false

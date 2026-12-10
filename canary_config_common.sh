@@ -21,9 +21,19 @@ case "${cloud}" in
     ;;
 esac
 
+# Exits on a failed lookup: treating it as "absent" would skip the file and report success.
 blob_exists() {
-  [ "$(az storage blob exists --account-name "${storage_account}" --container-name "${container}" \
-    --name "${prefix}/$1" --auth-mode login --query exists --output tsv)" = "true" ]
+  local result
+  result="$(az storage blob exists --account-name "${storage_account}" --container-name "${container}" \
+    --name "${prefix}/$1" --auth-mode login --query exists --output tsv)" || result=""
+  case "${result}" in
+    true) return 0 ;;
+    false) return 1 ;;
+    *)
+      echo "Could not check whether ${config_location}/$1 exists." >&2
+      exit 1
+      ;;
+  esac
 }
 
 download_config() {
@@ -49,6 +59,8 @@ clean_ignored_config_files() {
     -name 'dns-provider.tf' -o \
     -name 'cloudflare.tf' -o \
     -name 'github.tf' -o \
+    -name 'ci-access.tf' -o \
+    -name 'demo-generator.tf' -o \
     -name '.crucible-config' -o \
     -name 'crucible-config' \
   \) -exec rm -rf {} +

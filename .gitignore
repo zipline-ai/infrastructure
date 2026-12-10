@@ -31,6 +31,7 @@ azure/zipline-orchestration/dns-provider.tf
 azure/zipline-orchestration/ci-access.tf
 azure/zipline-orchestration/demo-generator.tf
 azure/zipline-orchestration/github.tf
+azure/zipline-orchestration/.pull.*/
 
 # GCP environment-specific canary configuration pulled from remote storage.
 gcp/zipline-orchestration/.crucible-config/
