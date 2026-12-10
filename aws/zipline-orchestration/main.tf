@@ -94,6 +94,19 @@ resource "terraform_data" "configuration_validation" {
     }
 
     precondition {
+      condition     = contains(["password", "iam"], local.redis.auth)
+      error_message = "aws.redis.auth must be \"password\" or \"iam\"."
+    }
+
+    precondition {
+      condition = !local.redis_iam || (
+        !local.redis_managed && local.redis.use_ssl && trimspace(local.redis.password_secret_arn) == "" &&
+        trimspace(local.redis.iam_user_id) != "" && trimspace(local.redis.iam_cache_name) != ""
+      )
+      error_message = "aws.redis.auth = \"iam\" needs an existing cluster (cluster_nodes), use_ssl = true, no password_secret_arn, and iam_user_id plus iam_cache_name."
+    }
+
+    precondition {
       condition     = !local.redis_managed || (local.redis.shards >= 1 && local.redis.replicas_per_shard >= 0)
       error_message = "Managed Redis requires aws.redis.shards >= 1 and aws.redis.replicas_per_shard >= 0."
     }
@@ -113,6 +126,7 @@ module "zipline_orchestration" {
     aws_eks_node_group.default,
     aws_iam_role_policy.orchestration_secrets,
     aws_iam_role_policy.fetcher_ooc,
+    aws_iam_role_policy.redis_iam_connect,
     kubernetes_storage_class_v1.gp3,
     aws_secretsmanager_secret_version.redis,
     helm_release.aws_load_balancer_controller,

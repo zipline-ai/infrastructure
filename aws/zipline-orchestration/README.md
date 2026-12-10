@@ -538,6 +538,10 @@ the table prefix, TTL setting, and replica regions to the fetcher automatically.
 | `aws.redis.node_type` | `"cache.t4g.small"` | ElastiCache node type for a managed cluster. |
 | `aws.redis.shards` | `1` | Number of shards in a managed Redis cluster. |
 | `aws.redis.replicas_per_shard` | `1` | Replica count per shard in a managed cluster. Set to `0` for a single-node test cluster. |
+| `aws.redis.auth` | `"password"` | `"iam"` signs in with ElastiCache IAM auth instead of a password. Existing clusters only. |
+| `aws.redis.iam_user_id` | `""` | With IAM auth: the ElastiCache user ID (an IAM-authenticated user in the cache's user group). |
+| `aws.redis.iam_cache_name` | `""` | With IAM auth: the replication group ID, or the serverless cache name. |
+| `aws.redis.iam_serverless` | `false` | With IAM auth: `true` for a serverless cache. |
 | `aws.kv_enable_ttl` | `true` | TTL should be disabled for KV records. |
 | `aws.kv_replica_regions` | `[]` | DynamoDB global table replicas are required. |
 | `aws.kv_batch_table_gc_age_days` | `""` | Override (in days) for the DynamoDB batch-table GC age used by the Hub's `AWSCleanupVerticle`. Empty falls back to the platform default of 30 days. Set to e.g. `"7"` to sweep batch upload tables more aggressively, or a larger value to retain them longer. No effect when `aws.kv_enable_ttl` is `false`. |
@@ -571,6 +575,31 @@ it into driver and executor pods as `REDIS_PASSWORD`. Managed Redis creates a
 cluster-mode enabled ElastiCache replication group and a generated credential
 in Secrets Manager. When Redis is disabled, the existing DynamoDB configuration
 remains active.
+
+To sign in to an existing ElastiCache cluster with IAM instead of a password,
+set `auth = "iam"` with the cache's IAM user and name:
+
+```hcl
+redis = {
+  enabled        = true
+  cluster_nodes  = "my-cache-abc123.serverless.usw2.cache.amazonaws.com:6379"
+  use_ssl        = true
+  auth           = "iam"
+  iam_user_id    = "zipline"
+  iam_cache_name = "my-cache"
+  iam_serverless = true
+}
+```
+
+Each Redis client then signs a 15-minute token with its own role: the Hub and
+fetcher (orchestration role), and Spark and Flink, which get the settings
+through `CRUCIBLE_SPARK_ADMIN_CONF` and `CRUCIBLE_FLINK_ADMIN_CONF`. Terraform
+grants those three roles `elasticache:Connect` on the cache and the user, and
+no password secret is created or read. IAM auth needs a Zipline release with
+`REDIS_CREDENTIALS_PROVIDER` support; older releases ignore these settings. The
+policy assumes the cache is in the deployment's AWS account and region. For a
+cache elsewhere, grant `elasticache:Connect` yourself and use the env settings
+described in `../zipline-orchestration-existing-eks/README.md`.
 
 ### Fetcher metrics
 

@@ -23,8 +23,10 @@ class AuthInputsTest(unittest.TestCase):
         source += ('\nlocals {\n'
                    '  cloud_args = merge({ auth_secret_arn = "" }, var.aws)\n'
                    # Shared configuration validation also reads Redis settings.
-                   '  redis = { enabled = false, password_secret_arn = "", shards = 1, replicas_per_shard = 0 }\n'
+                   '  redis = { enabled = false, password_secret_arn = "", shards = 1, replicas_per_shard = 0,\n'
+                   '            auth = "password", use_ssl = true, iam_user_id = "", iam_cache_name = "" }\n'
                    '  redis_managed = false\n'
+                   '  redis_iam = false\n'
                    '  auth_enabled = try(var.orchestration.auth.enabled, false)\n'
                    '  auth_secret_arn =' + arn_expression + '\n}\n'
                    'output "auth_secret_arn" { value = local.auth_secret_arn }\n')

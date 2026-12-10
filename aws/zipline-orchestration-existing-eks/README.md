@@ -42,6 +42,77 @@ management.
   `CRUCIBLE_FLINK_JAR_DOWNLOAD_IMAGE = "<registry>/amazon/aws-cli:<tag in images.json>"`
   to `hub_env`, and run `helm registry login` before applying.
 
+## Fetcher and Redis with IAM auth
+
+To use an ElastiCache (Valkey or Redis OSS) cluster that signs in with IAM
+instead of DynamoDB, set these instead of the DynamoDB settings. Use your
+cluster endpoint, ElastiCache user ID and cache name, and set
+`REDIS_IAM_SERVERLESS` to `"true"` only for a serverless cache. This needs a
+Zipline release with `REDIS_CREDENTIALS_PROVIDER` support.
+
+```hcl
+  hub_env = [
+    { name = "KV_STORE_TYPE", value = "redis" },
+    { name = "REDIS_CLUSTER_NODES", value = "my-cache-abc123.serverless.use1.cache.amazonaws.com:6379" },
+    { name = "REDIS_USE_SSL", value = "true" },
+    { name = "REDIS_CREDENTIALS_PROVIDER", value = "ai.chronon.integrations.aws.ElastiCacheIamCredentialsProvider" },
+    { name = "REDIS_USERNAME", value = "zipline" },
+    { name = "REDIS_IAM_CACHE_NAME", value = "my-cache" },
+    { name = "REDIS_IAM_SERVERLESS", value = "true" },
+    # Spark drivers and executors (including the bulk loader) read the same settings from their env.
+    {
+      name = "CRUCIBLE_SPARK_ADMIN_CONF"
+      value = jsonencode({
+        "spark.kubernetes.driverEnv.REDIS_CREDENTIALS_PROVIDER" = "ai.chronon.integrations.aws.ElastiCacheIamCredentialsProvider"
+        "spark.kubernetes.driverEnv.REDIS_USERNAME"             = "zipline"
+        "spark.kubernetes.driverEnv.REDIS_IAM_CACHE_NAME"       = "my-cache"
+        "spark.kubernetes.driverEnv.REDIS_IAM_SERVERLESS"       = "true"
+        "spark.executorEnv.REDIS_CREDENTIALS_PROVIDER"          = "ai.chronon.integrations.aws.ElastiCacheIamCredentialsProvider"
+        "spark.executorEnv.REDIS_USERNAME"                      = "zipline"
+        "spark.executorEnv.REDIS_IAM_CACHE_NAME"                = "my-cache"
+        "spark.executorEnv.REDIS_IAM_SERVERLESS"                = "true"
+      })
+    },
+    # Flink JobManagers and TaskManagers likewise.
+    {
+      name = "CRUCIBLE_FLINK_ADMIN_CONF"
+      value = jsonencode({
+        "containerized.master.env.REDIS_CREDENTIALS_PROVIDER"      = "ai.chronon.integrations.aws.ElastiCacheIamCredentialsProvider"
+        "containerized.master.env.REDIS_USERNAME"                  = "zipline"
+        "containerized.master.env.REDIS_IAM_CACHE_NAME"            = "my-cache"
+        "containerized.master.env.REDIS_IAM_SERVERLESS"            = "true"
+        "containerized.taskmanager.env.REDIS_CREDENTIALS_PROVIDER" = "ai.chronon.integrations.aws.ElastiCacheIamCredentialsProvider"
+        "containerized.taskmanager.env.REDIS_USERNAME"             = "zipline"
+        "containerized.taskmanager.env.REDIS_IAM_CACHE_NAME"       = "my-cache"
+        "containerized.taskmanager.env.REDIS_IAM_SERVERLESS"       = "true"
+      })
+    },
+  ]
+
+  fetcher_env = [
+    { name = "PROVIDER", value = "AWS" },
+    { name = "KV_STORE_TYPE", value = "redis" },
+    { name = "REDIS_CLUSTER_NODES", value = "my-cache-abc123.serverless.use1.cache.amazonaws.com:6379" },
+    { name = "REDIS_USE_SSL", value = "true" },
+    { name = "REDIS_CREDENTIALS_PROVIDER", value = "ai.chronon.integrations.aws.ElastiCacheIamCredentialsProvider" },
+    { name = "REDIS_USERNAME", value = "zipline" },
+    { name = "REDIS_IAM_CACHE_NAME", value = "my-cache" },
+    { name = "REDIS_IAM_SERVERLESS", value = "true" },
+    { name = "AWS_STS_REGIONAL_ENDPOINTS", value = "regional" },
+  ]
+```
+
+- Grant `elasticache:Connect` to the roles of `zipline-system/orchestration-sa`
+  (Hub and fetcher) and of the Spark and Flink service accounts, on the cache
+  (`arn:aws:elasticache:<region>:<account>:serverlesscache:<name>`, or
+  `replicationgroup:<name>`) and the user
+  (`arn:aws:elasticache:<region>:<account>:user:<user-id>`).
+- The ElastiCache user's authentication type must be IAM, and the cache must use
+  TLS. The token names the region from `AWS_REGION`; set `REDIS_IAM_REGION` if
+  the cache is in a different region from the pods.
+- Each client signs a 15-minute token for every new connection. ElastiCache
+  closes IAM connections after 12 hours and clients reconnect with a fresh token.
+
 ## Fetcher and DynamoDB
 
 The example enables Fetcher with DynamoDB in the configured AWS region. Set

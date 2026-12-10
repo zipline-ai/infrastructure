@@ -70,10 +70,40 @@ locals {
     node_type           = "cache.t4g.small"
     shards              = 1
     replicas_per_shard  = 1
+    # "iam" signs in with ElastiCache IAM auth instead of a password (existing clusters only).
+    auth           = "password"
+    iam_user_id    = ""
+    iam_cache_name = ""
+    iam_serverless = false
   }, try(local.cloud_args.redis, {}))
   redis_managed = local.redis.enabled && trimspace(local.redis.cluster_nodes) == ""
-  redis_password_enabled = local.redis.enabled && (
+  redis_iam     = local.redis.enabled && local.redis.auth == "iam"
+  redis_password_enabled = local.redis.enabled && !local.redis_iam && (
     local.redis_managed || trimspace(local.redis.password_secret_arn) != ""
+  )
+  # Read by every Redis client: the Hub and fetcher directly, Spark and Flink through the admin confs below.
+  redis_iam_settings = local.redis_iam ? {
+    REDIS_CREDENTIALS_PROVIDER = "ai.chronon.integrations.aws.ElastiCacheIamCredentialsProvider"
+    REDIS_USERNAME             = trimspace(local.redis.iam_user_id)
+    REDIS_IAM_CACHE_NAME       = trimspace(local.redis.iam_cache_name)
+    REDIS_IAM_SERVERLESS       = tostring(local.redis.iam_serverless)
+  } : {}
+  redis_iam_env = [for k, v in local.redis_iam_settings : { name = k, value = v }]
+  redis_iam_connect_resources = local.redis_iam ? [
+    "arn:${data.aws_partition.current.partition}:elasticache:${local.cloud_args.region}:${data.aws_caller_identity.current.account_id}:${local.redis.iam_serverless ? "serverlesscache" : "replicationgroup"}:${trimspace(local.redis.iam_cache_name)}",
+    "arn:${data.aws_partition.current.partition}:elasticache:${local.cloud_args.region}:${data.aws_caller_identity.current.account_id}:user:${trimspace(local.redis.iam_user_id)}",
+  ] : []
+  redis_spark_admin_conf = merge(
+    local.redis_password_enabled ? {
+      "spark.kubernetes.driver.secretKeyRef.REDIS_PASSWORD"   = "redis-credentials:REDIS_PASSWORD"
+      "spark.kubernetes.executor.secretKeyRef.REDIS_PASSWORD" = "redis-credentials:REDIS_PASSWORD"
+    } : {},
+    { for k, v in local.redis_iam_settings : "spark.kubernetes.driverEnv.${k}" => v },
+    { for k, v in local.redis_iam_settings : "spark.executorEnv.${k}" => v },
+  )
+  redis_flink_admin_conf = merge(
+    { for k, v in local.redis_iam_settings : "containerized.master.env.${k}" => v },
+    { for k, v in local.redis_iam_settings : "containerized.taskmanager.env.${k}" => v },
   )
   redis_password_secret_arn = local.redis_password_enabled ? (
     local.redis_managed ? aws_secretsmanager_secret.redis[0].arn : trimspace(local.redis.password_secret_arn)
@@ -433,7 +463,7 @@ locals {
       ], local.redis.enabled ? [
       { name = "REDIS_CLUSTER_NODES", value = local.redis_cluster_nodes },
       { name = "REDIS_USE_SSL", value = tostring(local.redis.use_ssl) },
-      ] : [], local.redis_password_enabled ? [{
+      ] : [], local.redis_iam_env, local.redis_password_enabled ? [{
         name      = "REDIS_PASSWORD"
         valueFrom = { secretKeyRef = { name = "redis-credentials", key = "REDIS_PASSWORD" } }
       }] : [], [
@@ -449,13 +479,9 @@ locals {
       local.redis.enabled ? [] : (length(local.cloud_args.kv_replica_regions) == 0 ? [] : [{ name = "KV_REPLICA_REGIONS", value = join(",", local.cloud_args.kv_replica_regions) }]),
       local.redis.enabled ? [] : (local.cloud_args.kv_batch_table_gc_age_days == "" ? [] : [{ name = "KV_BATCH_TABLE_GC_AGE_DAYS", value = local.cloud_args.kv_batch_table_gc_age_days }]),
       local.redis_password_enabled ? [{ name = "REDIS_PASSWORD", valueFrom = { secretKeyRef = { name = "redis-credentials", key = "REDIS_PASSWORD" } } }] : [],
-      local.redis_password_enabled ? [{
-        name = "CRUCIBLE_SPARK_ADMIN_CONF"
-        value = jsonencode({
-          "spark.kubernetes.driver.secretKeyRef.REDIS_PASSWORD"   = "redis-credentials:REDIS_PASSWORD"
-          "spark.kubernetes.executor.secretKeyRef.REDIS_PASSWORD" = "redis-credentials:REDIS_PASSWORD"
-        })
-      }] : [],
+      local.redis_iam_env,
+      length(local.redis_spark_admin_conf) == 0 ? [] : [{ name = "CRUCIBLE_SPARK_ADMIN_CONF", value = jsonencode(local.redis_spark_admin_conf) }],
+      length(local.redis_flink_admin_conf) == 0 ? [] : [{ name = "CRUCIBLE_FLINK_ADMIN_CONF", value = jsonencode(local.redis_flink_admin_conf) }],
       # Cluster name drives the AWS-console deployment URL emitted by
       # CrucibleSubmitter.getJobUrl. Without it the per-step "open in
       # console" link on each job comes up empty.
