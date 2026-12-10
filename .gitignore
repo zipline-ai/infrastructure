@@ -30,6 +30,7 @@ azure/zipline-orchestration/current-helm-values.*
 azure/zipline-orchestration/dns-provider.tf
 azure/zipline-orchestration/ci-access.tf
 azure/zipline-orchestration/demo-generator.tf
+azure/zipline-orchestration/schema-registry.tf
 azure/zipline-orchestration/github.tf
 azure/zipline-orchestration/.pull.*/
 

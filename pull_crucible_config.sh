@@ -106,6 +106,7 @@ clean_ignored_config_files() {
     -name 'github.tf' -o \
     -name 'ci-access.tf' -o \
     -name 'demo-generator.tf' -o \
+    -name 'schema-registry.tf' -o \
     -name '.crucible-config' -o \
     -name 'crucible-config' \
   \) -exec rm -rf {} +
@@ -174,7 +175,7 @@ EOF
       "${stage}/crucible.auto.tfvars.json"
     require_grouped_tfvars azure "${stage}/crucible.auto.tfvars.json"
 
-    for optional in dns-provider.tf ci-access.tf demo-generator.tf github.tf dns.auto.tfvars.json .terraform.lock.hcl; do
+    for optional in dns-provider.tf ci-access.tf demo-generator.tf schema-registry.tf github.tf dns.auto.tfvars.json .terraform.lock.hcl; do
       if azure_blob_exists "${storage_account}" "${container}" "${prefix}/${optional}"; then
         download_azure_blob "${storage_account}" "${container}" "${prefix}/${optional}" "${stage}/${optional}"
       fi

@@ -133,9 +133,9 @@ case "${cloud}" in
       --overwrite true \
       --output none
 
-    # Environment-specific overlays (CI access, demo generators, GitHub variables) live
+    # Environment-specific overlays (CI access, demo generators, schema registry, GitHub variables) live
     # only in the config store, next to the tfvars they belong to.
-    for overlay in dns-provider.tf ci-access.tf demo-generator.tf github.tf; do
+    for overlay in dns-provider.tf ci-access.tf demo-generator.tf schema-registry.tf github.tf; do
       upload_optional_azure_blob "${storage_account}" "${container}" "${prefix}/${overlay}" "${src}/${overlay}"
     done
     upload_optional_azure_blob "${storage_account}" "${container}" "${prefix}/dns.auto.tfvars.json" "${src}/dns.auto.tfvars.json"

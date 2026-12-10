@@ -58,6 +58,7 @@ has them. They are git-ignored and live only next to that environment's tfvars:
 | `dns-provider.tf` | Cloudflare record for the ingress IP. |
 | `ci-access.tf` | Cluster and artifact-container access for CI principals. |
 | `demo-generator.tf` | Daily demo data generator jobs. |
+| `schema-registry.tf` | Apicurio registry with the user-activities JSON schema, for the streaming integration test. |
 | `github.tf` | GitHub Actions variables that CI reads. Run tofu with `GITHUB_TOKEN` set. |
 
 Edit an overlay locally, apply, then push it back with

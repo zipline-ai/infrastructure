@@ -61,6 +61,7 @@ clean_ignored_config_files() {
     -name 'github.tf' -o \
     -name 'ci-access.tf' -o \
     -name 'demo-generator.tf' -o \
+    -name 'schema-registry.tf' -o \
     -name '.crucible-config' -o \
     -name 'crucible-config' \
   \) -exec rm -rf {} +
