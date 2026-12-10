@@ -14,7 +14,19 @@ locals {
     schema_group_name         = "zipline"
     schema_compatibility      = "None"
     workload_role_definitions = ["Azure Event Hubs Data Receiver", "Azure Event Hubs Data Sender", "Schema Registry Reader"]
+    capture                   = {}
   }, try(local.cloud_args.event_hubs, {}))
+
+  # Capture writes Avro files to the shared storage account so Spark can rebuild event
+  # tables from what was published. Paths land under
+  # <container>/<path_prefix>/<namespace>/<hub>/<partition>-<timestamp>.avro.
+  event_hubs_capture = merge({
+    enabled             = false
+    container_name      = local.artifact_container_name
+    path_prefix         = "${local.deployment.customer_name}/capture"
+    interval_in_seconds = 900
+    size_limit_in_bytes = 314572800
+  }, local.event_hubs.capture)
 
   event_hubs_enabled        = local.event_hubs.enabled
   event_hubs_namespace_name = local.event_hubs.namespace_name != "" ? local.event_hubs.namespace_name : "${local.name_prefix}-zipline-events"
@@ -49,6 +61,24 @@ resource "azurerm_eventhub" "main" {
   resource_group_name = azurerm_resource_group.main.name
   partition_count     = each.value.partition_count
   message_retention   = each.value.message_retention
+
+  dynamic "capture_description" {
+    for_each = local.event_hubs_capture.enabled ? [1] : []
+    content {
+      enabled             = true
+      encoding            = "Avro"
+      interval_in_seconds = local.event_hubs_capture.interval_in_seconds
+      size_limit_in_bytes = local.event_hubs_capture.size_limit_in_bytes
+      skip_empty_archives = true
+
+      destination {
+        name                = "EventHubArchive.AzureBlockBlob"
+        archive_name_format = "${local.event_hubs_capture.path_prefix}/{Namespace}/{EventHub}/{PartitionId}-{Year}-{Month}-{Day}T{Hour}-{Minute}-{Second}"
+        blob_container_name = local.event_hubs_capture.container_name
+        storage_account_id  = data.azurerm_storage_account.shared.id
+      }
+    }
+  }
 }
 
 resource "azurerm_eventhub_consumer_group" "main" {
