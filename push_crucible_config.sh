@@ -107,8 +107,8 @@ case "${cloud}" in
     upload_optional_s3_object "${bucket}" "${config_prefix}" "${wrapper_root}/.terraform.lock.hcl" ".terraform.lock.hcl"
     ;;
   azure)
-    storage_account="${AZURE_CONFIG_STORAGE_ACCOUNT:-ziplineai2}"
-    container="${AZURE_CONFIG_CONTAINER:-dev-zipline-vars}"
+    storage_account="${AZURE_CONFIG_STORAGE_ACCOUNT:-ziplinecanaryaz}"
+    container="${AZURE_CONFIG_CONTAINER:-zipline-canary-artifacts}"
     prefix="${AZURE_CONFIG_PREFIX:-crucible-azure/zipline-orchestration}"
     src="${CRUCIBLE_CONFIG_DIR:-${repo_root}/azure/zipline-orchestration}"
 

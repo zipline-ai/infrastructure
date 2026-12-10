@@ -146,8 +146,8 @@ Local files are intentionally ignored by git:
 EOF
     ;;
   azure)
-    storage_account="${AZURE_CONFIG_STORAGE_ACCOUNT:-ziplineai2}"
-    container="${AZURE_CONFIG_CONTAINER:-dev-zipline-vars}"
+    storage_account="${AZURE_CONFIG_STORAGE_ACCOUNT:-ziplinecanaryaz}"
+    container="${AZURE_CONFIG_CONTAINER:-zipline-canary-artifacts}"
     prefix="${AZURE_CONFIG_PREFIX:-crucible-azure/zipline-orchestration}"
     dest="${CRUCIBLE_CONFIG_DIR:-${repo_root}/azure/zipline-orchestration}"
 
