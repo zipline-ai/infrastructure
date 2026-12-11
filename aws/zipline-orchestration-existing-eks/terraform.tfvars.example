@@ -59,11 +59,19 @@ orchestration = {
   hub_env = [
     { name = "KV_TABLE_PREFIX", value = "EXAMPLE_" },
     { name = "KV_ENABLE_TTL", value = "true" },
+    # Jobs read the Polaris credential from a Secret mounted in their namespace, so the Hub never
+    # holds it and it never appears in job specs. See "Job secrets" in the README.
+    { name = "OC_CREDENTIAL_VAULT_URI", value = "file:///mnt/secrets/polaris-client-credentials/OC_CREDENTIAL" },
     {
-      name = "OC_CREDENTIAL"
-      valueFrom = {
-        secretKeyRef = { name = "polaris-client-credentials", key = "OC_CREDENTIAL", optional = true }
-      }
+      name = "CRUCIBLE_SPARK_ADMIN_CONF"
+      value = jsonencode({
+        "spark.kubernetes.driver.secrets.polaris-client-credentials"   = "/mnt/secrets/polaris-client-credentials"
+        "spark.kubernetes.executor.secrets.polaris-client-credentials" = "/mnt/secrets/polaris-client-credentials"
+      })
+    },
+    {
+      name  = "CRUCIBLE_FLINK_ADMIN_CONF"
+      value = jsonencode({ "kubernetes.secrets" = "polaris-client-credentials:/mnt/secrets/polaris-client-credentials" })
     },
   ]
 

@@ -42,6 +42,34 @@ management.
   `CRUCIBLE_FLINK_JAR_DOWNLOAD_IMAGE = "<registry>/amazon/aws-cli:<tag in images.json>"`
   to `hub_env`, and run `helm registry login` before applying.
 
+## Job secrets
+
+Jobs read secrets from Kubernetes Secrets mounted in their own namespace, so the
+Hub never holds them and no secret value appears in a SparkApplication,
+FlinkDeployment, driver ConfigMap or operator log. The example does this for the
+Polaris credential:
+
+- Mount each Secret whole at `/mnt/secrets/<secret-name>` through
+  `CRUCIBLE_SPARK_ADMIN_CONF` (`spark.kubernetes.driver.secrets.<name>` and
+  `spark.kubernetes.executor.secrets.<name>`) and `CRUCIBLE_FLINK_ADMIN_CONF`
+  (`kubernetes.secrets`, comma-separated `<name>:/mnt/secrets/<name>` for several).
+  Each key becomes a file, e.g. `/mnt/secrets/polaris-client-credentials/OC_CREDENTIAL`.
+- Point the placeholder at the file in `hub_env`:
+  `OC_CREDENTIAL_VAULT_URI = "file:///mnt/secrets/polaris-client-credentials/OC_CREDENTIAL"`.
+  The Hub forwards the ref and leaves `{OC_CREDENTIAL}` in the job conf; the job reads the file.
+  Do not also put `OC_CREDENTIAL` itself in `hub_env`, or the Hub fills the value into job specs.
+- Create the Secret in every compute namespace that runs jobs (the chart creates
+  `polaris-client-credentials` only in `zipline-system`). Job service accounts need no RBAC on Secrets:
+  the kubelet mounts them.
+- After a rotation, update the Secret in each compute namespace (by hand, with your automation, or with
+  External Secrets). The kubelet rewrites the mounted file within about two minutes, and running jobs pick
+  the new value up the next time they resolve it, including when Flink restarts tasks, without a redeploy.
+  Never mount with `subPath`: those files are not refreshed.
+- If you also set the Redis IAM settings below, merge both into the same `CRUCIBLE_SPARK_ADMIN_CONF` and
+  `CRUCIBLE_FLINK_ADMIN_CONF` maps; `hub_env` holds one entry per name.
+
+This needs a Zipline release that resolves `file://` refs.
+
 ## Fetcher and Redis with IAM auth
 
 To use an ElastiCache (Valkey or Redis OSS) cluster that signs in with IAM
