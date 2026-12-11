@@ -105,6 +105,89 @@ run "fixed_size_node_pools_drop_min_max" {
   }
 }
 
+run "spark_nvme_executor_pool_is_off_by_default" {
+  command = plan
+  assert {
+    condition     = !contains(keys(azurerm_kubernetes_cluster_node_pool.user), "sparknvme")
+    error_message = "The NVMe Spark executor pool must not exist unless spark_nvme_executor_pool.enabled is set."
+  }
+}
+
+run "spark_nvme_executor_pool_when_enabled" {
+  command = plan
+  variables {
+    azure = {
+      location                 = "westus2"
+      storage_account_name     = "teststorage"
+      tenant_id                = "00000000-0000-0000-0000-000000000001"
+      node_pools               = { other = { vm_size = "Standard_D4s_v5" } }
+      spark_nvme_executor_pool = { enabled = true }
+    }
+  }
+  assert {
+    condition     = contains(keys(azurerm_kubernetes_cluster_node_pool.user), "other")
+    error_message = "Enabling the NVMe pool must keep the configured node_pools."
+  }
+  assert {
+    condition = (
+      azurerm_kubernetes_cluster_node_pool.user["sparknvme"].vm_size == "Standard_D4ds_v7" &&
+      azurerm_kubernetes_cluster_node_pool.user["sparknvme"].enable_auto_scaling &&
+      azurerm_kubernetes_cluster_node_pool.user["sparknvme"].min_count == 0 &&
+      azurerm_kubernetes_cluster_node_pool.user["sparknvme"].max_count == 1
+    )
+    error_message = "The NVMe pool must autoscale from zero to one Standard_D4ds_v7 node by default."
+  }
+  assert {
+    condition = (
+      azurerm_kubernetes_cluster_node_pool.user["sparknvme"].os_disk_type == "Ephemeral" &&
+      azurerm_kubernetes_cluster_node_pool.user["sparknvme"].os_disk_size_gb == 220
+    )
+    error_message = "The NVMe pool must put the ephemeral OS disk (and so kubelet emptyDirs) on the whole 220 GiB NVMe disk."
+  }
+  assert {
+    condition = azurerm_kubernetes_cluster_node_pool.user["sparknvme"].node_labels == tomap({
+      "zipline.ai/engine"     = "spark"
+      "zipline.ai/role"       = "executor"
+      "zipline.ai/local-disk" = "nvme"
+    })
+    error_message = "The NVMe pool must carry the Crucible Spark executor labels plus zipline.ai/local-disk=nvme."
+  }
+  assert {
+    condition = (
+      contains(azurerm_kubernetes_cluster_node_pool.user["sparknvme"].node_taints, "zipline.ai/workload=spark:NoSchedule") &&
+      contains(azurerm_kubernetes_cluster_node_pool.user["sparknvme"].node_taints, "zipline.ai/local-disk=nvme:NoSchedule")
+    )
+    error_message = "The NVMe pool must be tainted so ordinary Spark executors do not land on it."
+  }
+}
+
+run "spark_nvme_executor_pool_overrides" {
+  command = plan
+  variables {
+    azure = {
+      location             = "westus2"
+      storage_account_name = "teststorage"
+      tenant_id            = "00000000-0000-0000-0000-000000000001"
+      spark_nvme_executor_pool = {
+        enabled         = true
+        vm_size         = "Standard_D8ds_v7"
+        os_disk_size_gb = 440
+        max_count       = 2
+        node_taints     = ["zipline.ai/workload=spark:NoSchedule"]
+      }
+    }
+  }
+  assert {
+    condition = (
+      azurerm_kubernetes_cluster_node_pool.user["sparknvme"].vm_size == "Standard_D8ds_v7" &&
+      azurerm_kubernetes_cluster_node_pool.user["sparknvme"].os_disk_size_gb == 440 &&
+      azurerm_kubernetes_cluster_node_pool.user["sparknvme"].max_count == 2 &&
+      azurerm_kubernetes_cluster_node_pool.user["sparknvme"].node_taints == tolist(["zipline.ai/workload=spark:NoSchedule"])
+    )
+    error_message = "spark_nvme_executor_pool overrides must reach the node pool."
+  }
+}
+
 run "event_hubs_streaming_source" {
   command = plan
   variables {
