@@ -412,7 +412,7 @@ Ray uses its configured selectors and tolerations.
 | `azure.aks_dns_prefix` | cluster name | The AKS DNS prefix should differ from the cluster name. |
 | `azure.default_node_pool` | generated defaults | The default node pool needs different size, count, disk, scaling, or OS settings. |
 | `azure.node_pools` | `{}` | The cluster needs additional user node pools. |
-| `azure.spark_nvme_executor_pool` | disabled | Spark executors need local NVMe for shuffle spill, as in the NVMe stress test. |
+| `azure.spark_executor_pool` | `sparkexec`, `Standard_D8ds_v7`, 0–1 nodes | The Spark executor pool needs a different size, count, labels, or taints. |
 
 Default node pool overrides include `name`, `vm_size`, `node_count`,
 `min_count`, `max_count`, `os_disk_size_gb`, `os_disk_type`, `os_sku`, and
@@ -428,23 +428,20 @@ wrapper, including `vm_size`, `mode`, `auto_scaling_enabled`, `node_count`,
 `priority`, `eviction_policy`, `spot_max_price`, `node_labels`, and
 `node_taints`.
 
-Set `azure.spark_nvme_executor_pool = { enabled = true }` to add a `sparknvme`
-pool of `Standard_D4ds_v7` nodes that autoscales from 0 to 1. The pool uses an
-ephemeral OS disk sized to the VM's whole NVMe disk (220 GiB), so AKS places
+Spark executors always run on local NVMe, as on AWS (Karpenter
+`instance-local-nvme`) and GCP (`-lssd` machines). The wrapper always creates a
+`sparkexec` pool of `Standard_D8ds_v7` nodes that autoscales from 0 to 1 and
+replaces any `sparkexec` entry in `azure.node_pools`. The pool uses an
+ephemeral OS disk sized to the VM's whole NVMe disk (440 GiB), so AKS places
 the OS disk, and with it kubelet's emptyDir volumes, on NVMe. Spark's default
 local dirs are emptyDir volumes, so executor spill lands on NVMe without
 hostPath mounts or `spark.local.dir`. The nodes carry the Spark executor labels
-plus `zipline.ai/local-disk=nvme`, and only the `zipline.ai/workload=spark:NoSchedule`
-taint, so any Spark executor can run there. A job that needs NVMe selects the
-pool with `spark.kubernetes.executor.node.selector.zipline.ai/local-disk=nvme`.
-The pool counts against the region's total vCPU quota, so when you enable it,
-lower another executor pool's `max_count` by the same vCPUs if the region is at
-its limit.
-You can override `name`,
-`vm_size`, `min_count`, `max_count`, `os_disk_size_gb`, `node_labels`, and
-`node_taints`. If you change `vm_size`, set `os_disk_size_gb` to that size's
-NVMe capacity. The pool's vCPUs count against the region's total vCPU quota as
-well as the VM family quota.
+and the `zipline.ai/workload=spark:NoSchedule` taint. Override `name`,
+`vm_size`, `min_count`, `max_count`, `os_disk_size_gb`, `node_labels`, or
+`node_taints` with `azure.spark_executor_pool`. If you change `vm_size`, pick a
+size with an NVMe disk and set `os_disk_size_gb` to its NVMe capacity. The
+pool's vCPUs count against the region's total vCPU quota as well as the VM
+family quota.
 
 ### Network
 

@@ -13,7 +13,7 @@ locals {
     aks_pod_cidr                            = "10.244.0.0/16"
     default_node_pool                       = {}
     node_pools                              = {}
-    spark_nvme_executor_pool                = {}
+    spark_executor_pool                     = {}
     existing_keyvault_id                    = ""
     keyvault_name                           = ""
     admin_principal_names                   = []

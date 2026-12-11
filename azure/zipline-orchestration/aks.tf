@@ -11,51 +11,47 @@ locals {
     auto_scaling_enabled = true
   }, local.cloud_args.default_node_pool)
 
-  # Optional pool for Spark executors that spill to local NVMe (the NVMe shuffle
-  # stress test). Off unless azure.spark_nvme_executor_pool.enabled is true.
-  # The OS disk is ephemeral and sized to the VM's whole NVMe disk, so AKS places
-  # it there; kubelet's root, and with it the emptyDir volumes Spark uses for
-  # its local dirs, then lives on NVMe without hostPath mounts or Spark changes.
-  # Standard_D4ds_v7 has 4 vCPUs, 16 GiB and one 220 GiB NVMe disk.
-  spark_nvme_executor_pool = merge({
-    enabled         = false
-    name            = "sparknvme"
-    vm_size         = "Standard_D4ds_v7"
+  # Spark executors always run on local NVMe, like the AWS root's spark-executor
+  # Karpenter pool (instance-local-nvme) and the GCP root's -lssd executor
+  # machines. The OS disk is ephemeral and sized to the VM's whole NVMe disk, so
+  # AKS places it there; kubelet's root, and with it the emptyDir volumes Spark
+  # uses for its local dirs, then lives on NVMe without hostPath mounts or Spark
+  # changes. Standard_D8ds_v7 has 8 vCPUs, 32 GiB and one 440 GiB NVMe disk.
+  # This pool replaces any `sparkexec` entry in azure.node_pools; override its
+  # settings with azure.spark_executor_pool instead.
+  spark_executor_pool = merge({
+    name            = "sparkexec"
+    vm_size         = "Standard_D8ds_v7"
     min_count       = 0
     max_count       = 1
-    os_disk_size_gb = 220
+    os_disk_size_gb = 440
     node_labels = {
-      "zipline.ai/engine"     = "spark"
-      "zipline.ai/role"       = "executor"
-      "zipline.ai/local-disk" = "nvme"
+      "zipline.ai/engine" = "spark"
+      "zipline.ai/role"   = "executor"
     }
-    # Only the Spark taint, which Crucible gives every Spark pod a toleration
-    # for: any executor may run here, and a job that needs NVMe selects the pool
-    # with the zipline.ai/local-disk label.
+    # Crucible gives every Spark pod a toleration for this taint.
     node_taints = [
       "zipline.ai/workload=spark:NoSchedule",
     ]
-  }, local.cloud_args.spark_nvme_executor_pool)
+  }, local.cloud_args.spark_executor_pool)
 
-  # A for expression rather than a conditional: the two branches would be
-  # object types with different attributes, which a conditional rejects.
   user_node_pools = merge(
     local.cloud_args.node_pools,
-    { for name, pool in {
-      (local.spark_nvme_executor_pool.name) = {
-        vm_size              = local.spark_nvme_executor_pool.vm_size
+    {
+      (local.spark_executor_pool.name) = {
+        vm_size              = local.spark_executor_pool.vm_size
         mode                 = "User"
         auto_scaling_enabled = true
         node_count           = 0
-        min_count            = local.spark_nvme_executor_pool.min_count
-        max_count            = local.spark_nvme_executor_pool.max_count
+        min_count            = local.spark_executor_pool.min_count
+        max_count            = local.spark_executor_pool.max_count
         os_sku               = "Ubuntu"
         os_disk_type         = "Ephemeral"
-        os_disk_size_gb      = local.spark_nvme_executor_pool.os_disk_size_gb
-        node_labels          = local.spark_nvme_executor_pool.node_labels
-        node_taints          = local.spark_nvme_executor_pool.node_taints
+        os_disk_size_gb      = local.spark_executor_pool.os_disk_size_gb
+        node_labels          = local.spark_executor_pool.node_labels
+        node_taints          = local.spark_executor_pool.node_taints
       }
-    } : name => pool if local.spark_nvme_executor_pool.enabled },
+    },
   )
 }
 
