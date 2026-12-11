@@ -153,11 +153,8 @@ run "spark_nvme_executor_pool_when_enabled" {
     error_message = "The NVMe pool must carry the Crucible Spark executor labels plus zipline.ai/local-disk=nvme."
   }
   assert {
-    condition = (
-      contains(azurerm_kubernetes_cluster_node_pool.user["sparknvme"].node_taints, "zipline.ai/workload=spark:NoSchedule") &&
-      contains(azurerm_kubernetes_cluster_node_pool.user["sparknvme"].node_taints, "zipline.ai/local-disk=nvme:NoSchedule")
-    )
-    error_message = "The NVMe pool must be tainted so ordinary Spark executors do not land on it."
+    condition     = azurerm_kubernetes_cluster_node_pool.user["sparknvme"].node_taints == tolist(["zipline.ai/workload=spark:NoSchedule"])
+    error_message = "The NVMe pool must carry only the Spark taint, so any Spark executor can run there."
   }
 }
 

@@ -29,12 +29,11 @@ locals {
       "zipline.ai/role"       = "executor"
       "zipline.ai/local-disk" = "nvme"
     }
-    # Crucible gives every Spark pod the zipline.ai/workload=spark toleration.
-    # The local-disk taint keeps ordinary executors off; a job must tolerate it
-    # to land here.
+    # Only the Spark taint, which Crucible gives every Spark pod a toleration
+    # for: any executor may run here, and a job that needs NVMe selects the pool
+    # with the zipline.ai/local-disk label.
     node_taints = [
       "zipline.ai/workload=spark:NoSchedule",
-      "zipline.ai/local-disk=nvme:NoSchedule",
     ]
   }, local.cloud_args.spark_nvme_executor_pool)
 

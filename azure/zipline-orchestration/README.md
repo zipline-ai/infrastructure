@@ -434,16 +434,12 @@ ephemeral OS disk sized to the VM's whole NVMe disk (220 GiB), so AKS places
 the OS disk, and with it kubelet's emptyDir volumes, on NVMe. Spark's default
 local dirs are emptyDir volumes, so executor spill lands on NVMe without
 hostPath mounts or `spark.local.dir`. The nodes carry the Spark executor labels
-plus `zipline.ai/local-disk=nvme`, and two taints:
-`zipline.ai/workload=spark:NoSchedule` and
-`zipline.ai/local-disk=nvme:NoSchedule`. A job selects the pool with
-`spark.kubernetes.executor.node.selector.zipline.ai/local-disk=nvme`; its
-executors must also tolerate the local-disk taint. The Crucible gateway gives
-Spark executors a fixed toleration list (`kubernetes.io/arch` and
-`zipline.ai/workload=spark`) with no per-job addition, so Crucible jobs cannot
-land on this pool until the gateway can add the local-disk toleration. Until
-then, a stack that needs the pool can override `node_taints` to drop the
-local-disk taint, at the cost of letting ordinary executors land there too.
+plus `zipline.ai/local-disk=nvme`, and only the `zipline.ai/workload=spark:NoSchedule`
+taint, so any Spark executor can run there. A job that needs NVMe selects the
+pool with `spark.kubernetes.executor.node.selector.zipline.ai/local-disk=nvme`.
+The pool counts against the region's total vCPU quota, so when you enable it,
+lower another executor pool's `max_count` by the same vCPUs if the region is at
+its limit.
 You can override `name`,
 `vm_size`, `min_count`, `max_count`, `os_disk_size_gb`, `node_labels`, and
 `node_taints`. If you change `vm_size`, set `os_disk_size_gb` to that size's
