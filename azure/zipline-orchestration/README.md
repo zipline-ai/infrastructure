@@ -438,7 +438,13 @@ plus `zipline.ai/local-disk=nvme`, and two taints:
 `zipline.ai/workload=spark:NoSchedule` and
 `zipline.ai/local-disk=nvme:NoSchedule`. A job selects the pool with
 `spark.kubernetes.executor.node.selector.zipline.ai/local-disk=nvme`; its
-executors must also tolerate the local-disk taint. You can override `name`,
+executors must also tolerate the local-disk taint. The Crucible gateway gives
+Spark executors a fixed toleration list (`kubernetes.io/arch` and
+`zipline.ai/workload=spark`) with no per-job addition, so Crucible jobs cannot
+land on this pool until the gateway can add the local-disk toleration. Until
+then, a stack that needs the pool can override `node_taints` to drop the
+local-disk taint, at the cost of letting ordinary executors land there too.
+You can override `name`,
 `vm_size`, `min_count`, `max_count`, `os_disk_size_gb`, `node_labels`, and
 `node_taints`. If you change `vm_size`, set `os_disk_size_gb` to that size's
 NVMe capacity. The pool's vCPUs count against the region's total vCPU quota as
