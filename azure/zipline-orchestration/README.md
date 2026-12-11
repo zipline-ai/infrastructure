@@ -412,6 +412,7 @@ Ray uses its configured selectors and tolerations.
 | `azure.aks_dns_prefix` | cluster name | The AKS DNS prefix should differ from the cluster name. |
 | `azure.default_node_pool` | generated defaults | The default node pool needs different size, count, disk, scaling, or OS settings. |
 | `azure.node_pools` | `{}` | The cluster needs additional user node pools. |
+| `azure.spark_executor_pool` | `sparkexec`, `Standard_D8ds_v7`, 0–1 nodes | The Spark executor pool needs a different size, count, labels, or taints. |
 
 Default node pool overrides include `name`, `vm_size`, `node_count`,
 `min_count`, `max_count`, `os_disk_size_gb`, `os_disk_type`, `os_sku`, and
@@ -426,6 +427,21 @@ wrapper, including `vm_size`, `mode`, `auto_scaling_enabled`, `node_count`,
 `min_count`, `max_count`, `os_sku`, `os_disk_type`, `os_disk_size_gb`,
 `priority`, `eviction_policy`, `spot_max_price`, `node_labels`, and
 `node_taints`.
+
+Spark executors always run on local NVMe, as on AWS (Karpenter
+`instance-local-nvme`) and GCP (`-lssd` machines). The wrapper always creates a
+`sparkexec` pool of `Standard_D8ds_v7` nodes that autoscales from 0 to 1 and
+replaces any `sparkexec` entry in `azure.node_pools`. The pool uses an
+ephemeral OS disk sized to the VM's whole NVMe disk (440 GiB), so AKS places
+the OS disk, and with it kubelet's emptyDir volumes, on NVMe. Spark's default
+local dirs are emptyDir volumes, so executor spill lands on NVMe without
+hostPath mounts or `spark.local.dir`. The nodes carry the Spark executor labels
+and the `zipline.ai/workload=spark:NoSchedule` taint. Override `name`,
+`vm_size`, `min_count`, `max_count`, `os_disk_size_gb`, `node_labels`, or
+`node_taints` with `azure.spark_executor_pool`. If you change `vm_size`, pick a
+size with an NVMe disk and set `os_disk_size_gb` to its NVMe capacity. The
+pool's vCPUs count against the region's total vCPU quota as well as the VM
+family quota.
 
 ### Network
 

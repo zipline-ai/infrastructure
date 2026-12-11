@@ -105,6 +105,76 @@ run "fixed_size_node_pools_drop_min_max" {
   }
 }
 
+run "spark_executor_pool_is_always_nvme" {
+  command = plan
+  variables {
+    azure = {
+      location             = "westus2"
+      storage_account_name = "teststorage"
+      tenant_id            = "00000000-0000-0000-0000-000000000001"
+      node_pools = {
+        other     = { vm_size = "Standard_D4s_v5" }
+        sparkexec = { vm_size = "Standard_D8s_v5", os_disk_type = "Managed" }
+      }
+    }
+  }
+  assert {
+    condition     = contains(keys(azurerm_kubernetes_cluster_node_pool.user), "other")
+    error_message = "The executor pool must keep the other configured node_pools."
+  }
+  assert {
+    condition = (
+      azurerm_kubernetes_cluster_node_pool.user["sparkexec"].vm_size == "Standard_D8ds_v7" &&
+      azurerm_kubernetes_cluster_node_pool.user["sparkexec"].enable_auto_scaling &&
+      azurerm_kubernetes_cluster_node_pool.user["sparkexec"].min_count == 0 &&
+      azurerm_kubernetes_cluster_node_pool.user["sparkexec"].max_count == 1
+    )
+    error_message = "The executor pool must autoscale from zero to one Standard_D8ds_v7 node, replacing a sparkexec entry in node_pools."
+  }
+  assert {
+    condition = (
+      azurerm_kubernetes_cluster_node_pool.user["sparkexec"].os_disk_type == "Ephemeral" &&
+      azurerm_kubernetes_cluster_node_pool.user["sparkexec"].os_disk_size_gb == 440
+    )
+    error_message = "The executor pool must put the ephemeral OS disk (and so kubelet emptyDirs) on the whole 440 GiB NVMe disk."
+  }
+  assert {
+    condition = azurerm_kubernetes_cluster_node_pool.user["sparkexec"].node_labels == tomap({
+      "zipline.ai/engine" = "spark"
+      "zipline.ai/role"   = "executor"
+    })
+    error_message = "The executor pool must carry the Crucible Spark executor labels."
+  }
+  assert {
+    condition     = azurerm_kubernetes_cluster_node_pool.user["sparkexec"].node_taints == tolist(["zipline.ai/workload=spark:NoSchedule"])
+    error_message = "The executor pool must carry only the Spark taint."
+  }
+}
+
+run "spark_executor_pool_overrides" {
+  command = plan
+  variables {
+    azure = {
+      location             = "westus2"
+      storage_account_name = "teststorage"
+      tenant_id            = "00000000-0000-0000-0000-000000000001"
+      spark_executor_pool = {
+        vm_size         = "Standard_D16ds_v7"
+        os_disk_size_gb = 880
+        max_count       = 2
+      }
+    }
+  }
+  assert {
+    condition = (
+      azurerm_kubernetes_cluster_node_pool.user["sparkexec"].vm_size == "Standard_D16ds_v7" &&
+      azurerm_kubernetes_cluster_node_pool.user["sparkexec"].os_disk_size_gb == 880 &&
+      azurerm_kubernetes_cluster_node_pool.user["sparkexec"].max_count == 2
+    )
+    error_message = "spark_executor_pool overrides must reach the node pool."
+  }
+}
+
 run "event_hubs_streaming_source" {
   command = plan
   variables {
