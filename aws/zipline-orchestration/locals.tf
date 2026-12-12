@@ -105,6 +105,20 @@ locals {
     { for k, v in local.redis_iam_settings : "containerized.master.env.${k}" => v },
     { for k, v in local.redis_iam_settings : "containerized.taskmanager.env.${k}" => v },
   )
+  # Kubernetes Secrets in the job namespaces, each mounted whole (no subPath, so the kubelet refreshes it
+  # after a rotation) at /mnt/secrets/<name>. Jobs read a key with <NAME>_VAULT_URI=file:///mnt/secrets/<name>/<key>.
+  job_secrets = distinct(try(var.orchestration.compute.job_secrets, []))
+  spark_admin_conf = merge(
+    local.redis_spark_admin_conf,
+    { for name in local.job_secrets : "spark.kubernetes.driver.secrets.${name}" => "/mnt/secrets/${name}" },
+    { for name in local.job_secrets : "spark.kubernetes.executor.secrets.${name}" => "/mnt/secrets/${name}" },
+  )
+  flink_admin_conf = merge(
+    local.redis_flink_admin_conf,
+    length(local.job_secrets) == 0 ? {} : {
+      "kubernetes.secrets" = join(",", [for name in local.job_secrets : "${name}:/mnt/secrets/${name}"])
+    },
+  )
   redis_password_secret_arn = local.redis_password_enabled ? (
     local.redis_managed ? aws_secretsmanager_secret.redis[0].arn : trimspace(local.redis.password_secret_arn)
   ) : ""
@@ -480,8 +494,8 @@ locals {
       local.redis.enabled ? [] : (local.cloud_args.kv_batch_table_gc_age_days == "" ? [] : [{ name = "KV_BATCH_TABLE_GC_AGE_DAYS", value = local.cloud_args.kv_batch_table_gc_age_days }]),
       local.redis_password_enabled ? [{ name = "REDIS_PASSWORD", valueFrom = { secretKeyRef = { name = "redis-credentials", key = "REDIS_PASSWORD" } } }] : [],
       local.redis_iam_env,
-      length(local.redis_spark_admin_conf) == 0 ? [] : [{ name = "CRUCIBLE_SPARK_ADMIN_CONF", value = jsonencode(local.redis_spark_admin_conf) }],
-      length(local.redis_flink_admin_conf) == 0 ? [] : [{ name = "CRUCIBLE_FLINK_ADMIN_CONF", value = jsonencode(local.redis_flink_admin_conf) }],
+      length(local.spark_admin_conf) == 0 ? [] : [{ name = "CRUCIBLE_SPARK_ADMIN_CONF", value = jsonencode(local.spark_admin_conf) }],
+      length(local.flink_admin_conf) == 0 ? [] : [{ name = "CRUCIBLE_FLINK_ADMIN_CONF", value = jsonencode(local.flink_admin_conf) }],
       # Cluster name drives the AWS-console deployment URL emitted by
       # CrucibleSubmitter.getJobUrl. Without it the per-step "open in
       # console" link on each job comes up empty.

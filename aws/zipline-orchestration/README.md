@@ -358,6 +358,7 @@ namespace policy.
 | `orchestration.compute.namespaces` | `[{ name = "zipline-default", team = "default" }]` | You need multiple compute namespaces or team labels. |
 | `orchestration.compute.namespace_defaults` | `labels` include `pod-security.kubernetes.io/enforce = "restricted"` (merged under yours) | Compute namespaces need default labels, annotations, ResourceQuota, or LimitRange settings. |
 | `orchestration.compute.pod_security` | `{}` | Job pods need other UIDs or security contexts, or need them without the `enforce: restricted` label. |
+| `orchestration.compute.job_secrets` | `[]` | Jobs should read secrets from Kubernetes Secrets in their namespace. Each listed Secret is mounted whole at `/mnt/secrets/<name>` on Spark and Flink pods; point a placeholder at a key with `<NAME>_VAULT_URI = "file:///mnt/secrets/<name>/<key>"`. |
 | `orchestration.compute.spark_service_account` | `spark-operator-spark` | Spark jobs use a non-default service account name. |
 | `orchestration.compute.flink_service_account` | `flink` | Flink jobs use a non-default service account name. |
 | `orchestration.compute.rbac_create` | `true` | RBAC is managed outside this chart. |
