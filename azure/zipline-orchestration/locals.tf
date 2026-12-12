@@ -197,7 +197,8 @@ locals {
     service_account_annotations = local.workload_identity_annotations
     # A ref, not the value: the Hub forwards it to jobs whose conf uses {OC_CREDENTIAL}, and jobs and
     # eval resolve it themselves. A team env that sets its own OC_CREDENTIAL_VAULT_URI still wins.
-    hub_env  = [local.polaris_credential_env]
+    # The hub forwards COSMOS_* to Spark jobs (uploadToKV), so it needs the fetcher's Cosmos settings.
+    hub_env  = concat([local.polaris_credential_env], [for e in local.cosmos_env : e if local.deploy_fetcher])
     eval_env = [local.polaris_credential_env]
     runtime_env = [
       { name = "AZURE_REGION", value = local.cloud_args.location },
@@ -205,27 +206,30 @@ locals {
       { name = "AZURE_CLIENT_ID", value = local.workload_identity_client_id },
       { name = "AZURE_STORAGE_ACCOUNT_NAME", value = local.cloud_args.storage_account_name },
     ]
-    fetcher_env = [
+    fetcher_env = concat([
       { name = "PROVIDER", value = "AZURE" },
       { name = "KV_STORE_TYPE", value = "cosmos" },
-      { name = "COSMOS_ENDPOINT", value = local.deploy_fetcher ? azurerm_cosmosdb_account.fetcher[0].endpoint : "" },
-      { name = "COSMOS_DATABASE", value = local.cloud_args.fetcher_cosmos_database },
-      {
-        name  = "COSMOS_PREFERRED_REGIONS"
-        value = join(",", length(local.cloud_args.fetcher_cosmos_preferred_regions) > 0 ? local.cloud_args.fetcher_cosmos_preferred_regions : [local.cloud_args.location])
-      },
-      {
-        name = "COSMOS_KEY"
-        valueFrom = {
-          secretKeyRef = {
-            name = local.cloud_args.fetcher_cosmos_secret_name
-            key  = local.cloud_args.fetcher_cosmos_secret_key
-          }
-        }
-      },
-    ]
+    ], local.cosmos_env)
     values = local.provider_values
   }
+
+  cosmos_env = [
+    { name = "COSMOS_ENDPOINT", value = local.deploy_fetcher ? azurerm_cosmosdb_account.fetcher[0].endpoint : "" },
+    { name = "COSMOS_DATABASE", value = local.cloud_args.fetcher_cosmos_database },
+    {
+      name  = "COSMOS_PREFERRED_REGIONS"
+      value = join(",", length(local.cloud_args.fetcher_cosmos_preferred_regions) > 0 ? local.cloud_args.fetcher_cosmos_preferred_regions : [local.cloud_args.location])
+    },
+    {
+      name = "COSMOS_KEY"
+      valueFrom = {
+        secretKeyRef = {
+          name = local.cloud_args.fetcher_cosmos_secret_name
+          key  = local.cloud_args.fetcher_cosmos_secret_key
+        }
+      }
+    },
+  ]
 
   normalized_storage_path     = trim(local.cloud_args.storage_path_prefix, "/")
   storage_path_prefix_segment = local.normalized_storage_path == "" ? "" : "${local.normalized_storage_path}/"
