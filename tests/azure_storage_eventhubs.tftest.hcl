@@ -37,7 +37,7 @@ run "storage_defaults_follow_other_clouds" {
     error_message = "By default the root creates the artifact, warehouse, and logs containers."
   }
   assert {
-    condition     = length(azurerm_eventhub_namespace.main) == 0 && length(azurerm_key_vault_secret.event_hubs_jaas) == 0
+    condition     = length(azurerm_eventhub_namespace.main) == 0 && length(azurerm_key_vault_secret.event_hubs_jaas) == 0 && length(azurerm_role_assignment.event_hub_senders) == 0
     error_message = "Event Hubs must stay off unless enabled."
   }
 }
@@ -184,8 +184,26 @@ run "event_hubs_streaming_source" {
       tenant_id            = "00000000-0000-0000-0000-000000000001"
       event_hubs = {
         enabled = true
-        hubs    = { "user-activities" = { partition_count = 4 }, "purchases" = {} }
+        hubs = {
+          "user-activities" = { partition_count = 4, sender_principal_ids = ["00000000-0000-0000-0000-0000000000c1"] }
+          "purchases"       = {}
+        }
       }
+    }
+  }
+  # Known ids let the scope assert tell a hub scope from the namespace. Every hub gets this id.
+  override_resource {
+    target          = azurerm_eventhub.main
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.EventHub/namespaces/test-zipline-events/eventhubs/user-activities"
+    }
+  }
+  override_resource {
+    target          = azurerm_eventhub_namespace.main
+    override_during = plan
+    values = {
+      id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg/providers/Microsoft.EventHub/namespaces/test-zipline-events"
     }
   }
   assert {
@@ -207,6 +225,18 @@ run "event_hubs_streaming_source" {
   assert {
     condition     = toset(keys(azurerm_role_assignment.workload_event_hubs)) == toset(["Azure Event Hubs Data Receiver", "Azure Event Hubs Data Sender", "Schema Registry Reader"])
     error_message = "The workload identity must be able to read, write, and look up schemas."
+  }
+  assert {
+    condition     = toset(keys(azurerm_role_assignment.event_hub_senders)) == toset(["user-activities/00000000-0000-0000-0000-0000000000c1"])
+    error_message = "Only hubs that list sender_principal_ids may grant send access, one grant per listed principal."
+  }
+  assert {
+    condition = (
+      azurerm_role_assignment.event_hub_senders["user-activities/00000000-0000-0000-0000-0000000000c1"].role_definition_name == "Azure Event Hubs Data Sender" &&
+      azurerm_role_assignment.event_hub_senders["user-activities/00000000-0000-0000-0000-0000000000c1"].principal_id == "00000000-0000-0000-0000-0000000000c1" &&
+      azurerm_role_assignment.event_hub_senders["user-activities/00000000-0000-0000-0000-0000000000c1"].scope == azurerm_eventhub.main["user-activities"].id
+    )
+    error_message = "A listed sender must get Data Sender scoped to its hub, not to the namespace."
   }
   assert {
     condition     = output.event_hubs_kafka_bootstrap == "test-zipline-events.servicebus.windows.net:9093"

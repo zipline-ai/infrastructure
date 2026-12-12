@@ -499,6 +499,7 @@ azure = {
 | `azure.event_hubs.namespace_name` | `<customer_name>-zipline-events` | You need a specific namespace name. Names are global. |
 | `azure.event_hubs.sku` / `capacity` | `Standard` / `1` | You need more throughput units. Basic does not serve the Kafka endpoint. |
 | `azure.event_hubs.hubs` | `{ "user-activities" = {} }` | You need other topics. Each entry takes `partition_count` (default 2) and `message_retention` in days (default 1). |
+| `azure.event_hubs.hubs.<name>.sender_principal_ids` | `[]` | Something outside the cluster publishes to that hub with an Entra ID token, such as a CI identity sending test events. Each listed object ID gets Azure Event Hubs Data Sender on that hub only. |
 | `azure.event_hubs.consumer_group` | `zipline` | Jobs should read with a different consumer group. |
 | `azure.event_hubs.jaas_secret_name` | `eventhubs-sasl-jaas-config` | The Key Vault secret holding the JAAS config needs another name. |
 | `azure.event_hubs.schema_group_name` | `zipline` | Avro schemas belong in a different schema registry group. |

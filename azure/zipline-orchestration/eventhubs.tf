@@ -36,6 +36,14 @@ locals {
       message_retention = try(hub.message_retention, 1)
     }
   }
+  # One grant per hub and listed principal, keyed "<hub>/<object id>".
+  event_hub_senders = {
+    for grant in flatten([
+      for name, hub in local.event_hubs.hubs : [
+        for principal_id in try(hub.sender_principal_ids, []) : { hub = name, principal_id = principal_id }
+      ]
+    ]) : "${grant.hub}/${grant.principal_id}" => grant
+  }
   event_hubs_kafka_bootstrap = "${local.event_hubs_namespace_name}.servicebus.windows.net:9093"
 }
 
@@ -129,4 +137,14 @@ resource "azurerm_role_assignment" "workload_event_hubs" {
   scope                = azurerm_eventhub_namespace.main[0].id
   role_definition_name = each.value
   principal_id         = azurerm_user_assigned_identity.workload.principal_id
+}
+
+# Publishers outside the cluster, such as a CI identity that sends test events, use an Entra ID
+# token rather than the Kafka connection string. Each one may send to its listed hub only.
+resource "azurerm_role_assignment" "event_hub_senders" {
+  for_each = local.event_hubs_enabled ? local.event_hub_senders : {}
+
+  scope                = azurerm_eventhub.main[each.value.hub].id
+  role_definition_name = "Azure Event Hubs Data Sender"
+  principal_id         = each.value.principal_id
 }
