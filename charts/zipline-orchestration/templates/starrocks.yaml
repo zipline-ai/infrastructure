@@ -10,6 +10,12 @@
 {{- end }}
 {{- /* StarRocks catalog names are independent from Polaris warehouse names. */ -}}
 {{- $catalogName := "zipline_catalog" }}
+{{- $polarisCatalog := default dict $starrocks.polarisCatalog }}
+{{- $vendedCredentials := true }}
+{{- if hasKey $polarisCatalog "vendedCredentials" }}
+{{- $vendedCredentials = $polarisCatalog.vendedCredentials }}
+{{- end }}
+{{- $polarisCatalogExtraProperties := default dict $polarisCatalog.extraProperties }}
 {{- $awsGlueCatalog := default dict $starrocks.awsGlueCatalog }}
 {{- $awsGlueCatalogEnabled := default false $awsGlueCatalog.enabled }}
 {{- $awsGlueCatalogName := default "aws_glue" $awsGlueCatalog.name }}
@@ -88,9 +94,16 @@ spec:
                 "iceberg.catalog.security" = "oauth2",
                 "iceberg.catalog.oauth2.credential" = "${escaped_credential}",
                 "iceberg.catalog.oauth2.scope" = "PRINCIPAL_ROLE:{{ $principalRole }}",
-                "iceberg.catalog.warehouse" = "{{ $polarisCatalogName }}",
+                "iceberg.catalog.warehouse" = "{{ $polarisCatalogName }}"
+                {{- if $vendedCredentials }},
                 "iceberg.catalog.vended-credentials-enabled" = "true",
                 "iceberg.catalog.header.X-Iceberg-Access-Delegation" = "vended-credentials"
+                {{- else }},
+                "iceberg.catalog.vended-credentials-enabled" = "false"
+                {{- end }}
+                {{- range $key := keys $polarisCatalogExtraProperties | sortAlpha }},
+                {{ $key | quote }} = {{ index $polarisCatalogExtraProperties $key | toString | quote }}
+                {{- end }}
               );
               {{- if $awsGlueCatalogEnabled }}
               DROP CATALOG IF EXISTS \`{{ $awsGlueCatalogName }}\`;

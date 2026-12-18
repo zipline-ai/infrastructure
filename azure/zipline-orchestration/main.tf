@@ -65,6 +65,7 @@ module "zipline_orchestration" {
     kubernetes_config_map_v1.ama_metrics_prometheus_config,
     azurerm_role_assignment.workload_keyvault_secrets_user,
     azurerm_role_assignment.workload_storage,
+    azurerm_role_assignment.starrocks_kubelet_storage,
     azurerm_role_assignment.aks_acr_pull,
     azurerm_eventhub_consumer_group.main,
     azurerm_key_vault_secret.event_hubs_jaas,

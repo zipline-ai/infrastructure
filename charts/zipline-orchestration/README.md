@@ -86,9 +86,12 @@ When using Helm directly, provision that release separately before enabling
 this feature. The UI connects to `<starrocks.clusterName>-fe-service:9030`. Its
 `zipline_catalog` external catalog is recreated after every install or upgrade
 using the runtime credential created by Polaris. It connects to the
-`polaris_<realm>` Polaris warehouse. The catalog uses the Iceberg
-REST API, OAuth, and Polaris vended credentials, so it has no AWS-, Azure-, or
-GCP-specific storage configuration. Query tables with fully qualified names,
+`polaris_<realm>` Polaris warehouse. By default the catalog uses the Iceberg
+REST API, OAuth, and Polaris vended credentials; cloud wrappers can disable
+vended credentials and pass storage auth properties via
+`starrocks.polarisCatalog` (Azure uses AKS Workload Identity directly because
+StarRocks 4.1 falls back to `HadoopFileIO` for `abfss://` and caches the first
+1-hour SAS token). Query tables with fully qualified names,
 for example `SELECT * FROM zipline_catalog.default.some_table LIMIT 100`.
 
 StarRocks runs in shared-data mode: durable data is stored in the cloud object
