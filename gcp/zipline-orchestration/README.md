@@ -480,11 +480,12 @@ counts; regional totals can exceed the values shown below.
 | `ray-control` | on-demand | 0 / 4 |
 | `ray-worker` | on-demand | 0 / 8 |
 
-`gcp.node_pools` is a map keyed by pool name. Each entry **replaces the whole
-pool definition**, so copy the matching entry from [gke.tf](gke.tf) before
-changing it. Include `machine_type`, `capacity_type`, `disk_size_gb`,
-`min_count`, `max_count`, `initial_count`, `labels`, and `taints`; `disk_type`
-is optional. Preserve the workload labels and taints used by job scheduling.
+`gcp.node_pools` is a map keyed by pool name. For a pool listed above, set
+only the fields you want to change, e.g.
+`node_pools = { system = { machine_type = "e2-standard-4", min_count = 0 } }`;
+the other fields keep their defaults from [gke.tf](gke.tf). A new pool needs
+`machine_type`, `capacity_type`, `disk_size_gb`, `min_count`, `max_count`,
+`initial_count`, `labels`, and `taints`; `disk_type` is optional.
 
 The GKE maintenance window is currently fixed to Saturday 08:00–12:00 UTC;
 `gcp.maintenance_window` is declared but does not change it.
@@ -713,6 +714,36 @@ kubectl get ingress -n zipline-system
 Follow [Configure ingress DNS](#configure-ingress-dns) to create and verify
 the DNS record. Verify TLS issuance and application readiness before submitting jobs.
 
+
+## Standby
+
+`crucible-down.sh` scales every workload outside the GKE-managed namespaces to 0 (see
+[standby-workloads.sh](../../standby-workloads.sh)) and deletes the Bigtable instance, which cannot go below one node.
+The cluster autoscaler then drains the node pools. The GKE control plane, Cloud SQL and GCS keep running.
+`crucible-up.sh` recreates Bigtable and its tables with a targeted `tofu apply`, restores the workloads, and waits for
+the hub. Online KV data in Bigtable does not survive a cycle; upload jobs write it again.
+
+Run both from this directory after `pull_crucible_config.sh gcp` and `tofu init`. GKE runs kube-dns, Calico typha and its
+other system pods on your nodes, and typha needs one node per replica (it uses a host port), so the autoscaler cannot
+drain the last two nodes of a pool. Standby therefore needs a small pool that holds those pods, and `min_count = 0` on
+every other pool. `node_locations` pins it to one zone, since counts are per zone in a regional cluster:
+
+```hcl
+node_pools = {
+  system       = { min_count = 0 }
+  spark-driver = { min_count = 0 }
+  kube-system = {
+    machine_type = "e2-standard-2", capacity_type = "on-demand", disk_size_gb = 50
+    min_count = 2, max_count = 2, initial_count = 2
+    labels = { "zipline.ai/node-pool" = "kube-system" }, taints = [], local_ssd = false
+    node_locations = ["us-central1-f"]
+  }
+}
+```
+
+`crucible-down.sh` also adds PodDisruptionBudgets to kube-system Deployments, because the autoscaler will not evict
+kube-system pods without one. Standby has the same limits as on AWS: an apply that re-renders a helm release resets its replicas, and
+an apply that changes external-secrets or cert-manager resources fails until `crucible-up.sh` has run.
 
 ## Outputs
 

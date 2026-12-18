@@ -92,7 +92,13 @@ locals {
       local_ssd     = false
     }
   }
-  node_pools = merge(local.node_pools_defaults, try(local.cloud_args.node_pools, {}))
+  # Overrides merge per field, so `system = { min_count = 0 }` keeps the other
+  # defaults. A pool that is not in the defaults needs every field.
+  node_pool_overrides = try(local.cloud_args.node_pools, {})
+  node_pools = {
+    for name in distinct(concat(keys(local.node_pools_defaults), keys(local.node_pool_overrides))) :
+    name => merge(try(local.node_pools_defaults[name], {}), try(local.node_pool_overrides[name], {}))
+  }
 
   # Pre-warm on-demand Spark driver capacity (chart compute.warmPool).
   # GKE auto-taints c4a/arm64 nodes with kubernetes.io/arch=arm64:NoSchedule.
@@ -270,6 +276,9 @@ resource "google_container_node_pool" "pools" {
   name     = each.key
   cluster  = google_container_cluster.main.name
   location = local.cloud_args.region
+  # Counts are per zone, so a pool that must hold an exact total (e.g. a small
+  # standby pool) can pin itself to one zone.
+  node_locations = try(each.value.node_locations, null)
 
   initial_node_count = each.value.initial_count
 
