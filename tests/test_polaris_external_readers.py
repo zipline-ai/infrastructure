@@ -100,6 +100,25 @@ class PolarisExternalReadersTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("must not use the engine principal role", result.stderr)
 
+    def test_readers_may_not_share_a_catalog_role(self):
+        # A shared role was merely confusing while grants accumulated. Now that each
+        # reader's role is reconciled to its own grant list, the second reader would
+        # revoke the first's access and the bootstrap would report success.
+        result = render([
+            READER,
+            dict(READER, principal="sardine-reader", catalogRole=READER["principal"]),
+        ])
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("must not share the catalog role", result.stderr)
+
+    def test_distinct_catalog_roles_are_accepted(self):
+        result = render([READER, dict(READER, principal="sardine-reader")])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            [r["catalogRole"] for r in reader_env(result.stdout)],
+            ["coinbase-reader", "sardine-reader"],
+        )
+
     def test_write_privileges_are_refused(self):
         for reader in (
             dict(READER, catalogGrants=["TABLE_READ_DATA", "TABLE_WRITE_DATA"]),
