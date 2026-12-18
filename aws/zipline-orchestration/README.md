@@ -701,6 +701,11 @@ ready in under 3 minutes. While in standby:
 - The external-secrets and cert-manager webhooks are down, so an apply that changes their resources fails. Run
   `crucible-up.sh` first.
 
+To apply terraform changes to a stack in standby, run `crucible-up.sh`, then `tofu apply`, then `crucible-down.sh`.
+Running `crucible-down.sh` on a stack already in standby changes nothing, and the platform repo's `Crucible standby`
+workflow runs it nightly. Up also starts one `cost-export` run right away, since the daily schedule missed its runs
+while suspended (set `RUN_NOW` to change which ScheduledSparkApplications get one).
+
 ## Outputs
 
 The most commonly used outputs are:
