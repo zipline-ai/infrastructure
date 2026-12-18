@@ -463,6 +463,13 @@ starrocks:
   # Cloud wrappers provide this configuration because the storage provider and
   # workload identity differ by cloud. It must enable `run_mode=shared_data`.
   feConfig: {}
+  polarisCatalog:
+    # Polaris vends short-lived storage credentials by default (AWS/GCP).
+    # Azure disables credential vending and passes Workload Identity via
+    # extraProperties because StarRocks 4.1 falls back to HadoopFileIO for
+    # abfss:// and Hadoop's FileSystem cache pins the first 1-hour SAS token.
+    vendedCredentials: true
+    extraProperties: {}
   awsGlueCatalog:
     enabled: false
     name: aws_glue

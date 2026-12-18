@@ -57,6 +57,7 @@ locals {
 
   deployment                       = var.orchestration.deployment
   deploy_fetcher                   = try(local.deployment.deploy_fetcher, false)
+  data_explorer_enabled            = try(var.orchestration.data_explorer.enabled, false)
   name_prefix                      = local.deployment.customer_name
   resource_group_name              = local.cloud_args.resource_group_name != "" ? local.cloud_args.resource_group_name : "${local.name_prefix}-crucible-rg"
   cluster_name                     = local.cloud_args.cluster_name != "" ? local.cloud_args.cluster_name : "${local.name_prefix}-aks"
@@ -75,6 +76,8 @@ locals {
   database_location                = local.cloud_args.database_location != "" ? local.cloud_args.database_location : local.cloud_args.location
   tenant_id                        = local.cloud_args.tenant_id != "" ? local.cloud_args.tenant_id : data.azurerm_client_config.current.tenant_id
   workload_identity_client_id      = local.cloud_args.workload_identity_client_id != "" ? local.cloud_args.workload_identity_client_id : azurerm_user_assigned_identity.workload.client_id
+  kubelet_identity_client_id       = try(azurerm_kubernetes_cluster.main.kubelet_identity[0].client_id, "")
+  kubelet_identity_object_id       = try(azurerm_kubernetes_cluster.main.kubelet_identity[0].object_id, "")
   load_balancer_resource_group     = local.cloud_args.load_balancer_resource_group != "" ? local.cloud_args.load_balancer_resource_group : azurerm_kubernetes_cluster.main.node_resource_group
   monitor_workspace_name           = local.cloud_args.monitor_workspace_name != "" ? local.cloud_args.monitor_workspace_name : "${local.name_prefix}-prometheus"
 
@@ -310,9 +313,22 @@ locals {
         azure_adls2_path                        = "${local.warehouse_container_name}/dataexplorer"
         azure_adls2_endpoint                    = "https://${local.cloud_args.storage_account_name}.dfs.core.windows.net"
         azure_adls2_oauth2_use_managed_identity = true
-        azure_adls2_oauth2_client_id            = local.workload_identity_client_id
-        azure_adls2_oauth2_tenant_id            = local.tenant_id
-        enable_load_volume_from_conf            = true
+        # StarRocks CN authenticates its built-in ADLS2 storage volume via node IMDS,
+        # which only exposes identities attached to the AKS VMSS (kubelet identity).
+        azure_adls2_oauth2_client_id = local.kubelet_identity_client_id
+        azure_adls2_oauth2_tenant_id = local.tenant_id
+        enable_load_volume_from_conf = true
+      }
+      # StarRocks 4.1 falls back to HadoopFileIO for abfss:// and Hadoop's FileSystem
+      # cache pins the first 1-hour Polaris-vended SAS token; authenticate with AKS
+      # Workload Identity so Hadoop refreshes OAuth tokens from the projected file.
+      polarisCatalog = {
+        vendedCredentials = false
+        extraProperties = {
+          "azure.adls2.oauth2_token_file" = "/var/run/secrets/azure/tokens/azure-identity-token"
+          "azure.adls2.oauth2_client_id"  = local.workload_identity_client_id
+          "azure.adls2.oauth2_tenant_id"  = local.tenant_id
+        }
       }
       serviceAccount = local.orchestration_service_account
       podLabels = {

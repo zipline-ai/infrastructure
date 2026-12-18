@@ -31,3 +31,17 @@ resource "azurerm_role_assignment" "workload_storage" {
   role_definition_name = each.value
   principal_id         = azurerm_user_assigned_identity.workload.principal_id
 }
+
+# StarRocks 4.1 CN (starlet) authenticates its ADLS2 shared-data volume via node IMDS rather
+# than AKS Workload Identity, so grant the AKS kubelet identity access to the warehouse container.
+resource "azurerm_role_assignment" "starrocks_kubelet_storage" {
+  count = local.data_explorer_enabled ? 1 : 0
+
+  scope                = "${data.azurerm_storage_account.shared.id}/blobServices/default/containers/${local.warehouse_container_name}"
+  role_definition_name = "Storage Blob Data Contributor"
+  principal_id         = local.kubelet_identity_object_id
+
+  depends_on = [
+    azurerm_storage_container.this,
+  ]
+}
