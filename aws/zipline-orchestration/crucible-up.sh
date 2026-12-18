@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Bring an AWS Zipline stack out of standby (see crucible-down.sh): restore
-# the saved replica counts, resume scheduled jobs, and wait until the hub
-# rollout is ready (its readiness probe is /ping).
+# Bring an AWS Zipline stack out of standby (see crucible-down.sh) and wait
+# until the hub rollout is ready (its readiness probe is /ping).
 #
 # Usage: crucible-up.sh [cluster-name] [region]
 set -euo pipefail
@@ -11,34 +10,28 @@ REGION="${2:-us-west-2}"
 HUB_NAMESPACE="${HUB_NAMESPACE:-zipline-system}"
 HUB_DEPLOYMENT="${HUB_DEPLOYMENT:-zipline-orchestration-hub}"
 TIMEOUT_SECONDS="${TIMEOUT_SECONDS:-600}"
-ANNOTATION="zipline.ai/standby-replicas"
-JSONPATH_ANNOTATION="${ANNOTATION//./\\.}"
+HERE="$(cd "$(dirname "$0")" && pwd)"
 
 export KUBECONFIG="${KUBECONFIG:-$(mktemp)}"
 aws eks update-kubeconfig --name "$CLUSTER" --region "$REGION" --kubeconfig "$KUBECONFIG" >/dev/null
 
-for kind in statefulset deployment; do
-  kubectl get "$kind" -A -o jsonpath="{range .items[*]}{.metadata.namespace} {.metadata.name} {.metadata.annotations.$JSONPATH_ANNOTATION}{\"\n\"}{end}" |
-    while read -r ns name replicas; do
-      [[ -z "$replicas" ]] && continue
-      kubectl -n "$ns" scale "$kind" "$name" --replicas="$replicas" >/dev/null
-      kubectl -n "$ns" annotate "$kind" "$name" "$ANNOTATION-" >/dev/null
-      echo "scaled $kind $ns/$name to $replicas"
-    done
-done
+"$HERE/../../standby-workloads.sh" up
 
-resume() {
-  kubectl get "$1" -A -o jsonpath="{range .items[*]}{.metadata.namespace} {.metadata.name} {.metadata.annotations.$JSONPATH_ANNOTATION}{\"\n\"}{end}" |
-    while read -r ns name mark; do
-      [[ "$mark" == "resume" ]] || continue
-      kubectl -n "$ns" patch "$1" "$name" --type merge -p '{"spec":{"suspend":false}}' >/dev/null
-      kubectl -n "$ns" annotate "$1" "$name" "$ANNOTATION-" >/dev/null
-      echo "resumed $1 $ns/$name"
-    done
-}
-resume cronjob
-if kubectl api-resources -o name | grep -qx 'scheduledsparkapplications.sparkoperator.k8s.io'; then
-  resume scheduledsparkapplication
+STATE_CM=zipline-standby
+if kubectl -n kube-system get configmap "$STATE_CM" >/dev/null 2>&1; then
+  scraper=$(kubectl -n kube-system get configmap "$STATE_CM" -o jsonpath='{.data.scraper}')
+  scrape_config=$(kubectl -n kube-system get configmap "$STATE_CM" -o jsonpath='{.data.scrape-config}')
+  log_types=$(kubectl -n kube-system get configmap "$STATE_CM" -o jsonpath='{.data.log-types}')
+  if [[ -n "$scraper" && "$scraper" != "None" && -n "$scrape_config" ]]; then
+    aws amp update-scraper --region "$REGION" --scraper-id "$scraper" --scrape-configuration "configurationBlob=$scrape_config" >/dev/null
+    echo "restored AMP scraper $scraper (metrics resume in about 2-3 minutes)"
+  fi
+  if [[ -n "$log_types" ]]; then
+    logging=$(jq -cn --arg t "$log_types" '{clusterLogging: [{types: ($t | split(",")), enabled: true}]}')
+    aws eks update-cluster-config --name "$CLUSTER" --region "$REGION" --logging "$logging" >/dev/null || true
+    echo "turning control plane logs back on: $log_types"
+  fi
+  kubectl -n kube-system delete configmap "$STATE_CM" >/dev/null
 fi
 
 echo "waiting for the hub..."
