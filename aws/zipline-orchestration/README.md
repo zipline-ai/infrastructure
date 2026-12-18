@@ -678,6 +678,29 @@ covered by a typed input above.
 Prefer typed inputs over raw Helm values. Use `extra_values` for intentional
 one-off overrides that should remain local to an environment.
 
+## Standby
+
+`crucible-down.sh` scales every Deployment and StatefulSet outside `kube-system` to 0 and suspends CronJobs and
+ScheduledSparkApplications, so Karpenter removes all of its nodes. The EKS control plane, the managed node group, RDS,
+DynamoDB and S3 keep running. `crucible-up.sh` restores the saved replica counts and waits for the hub.
+
+```bash
+./crucible-down.sh [cluster-name] [region]   # defaults: crucible-eks us-west-2
+./crucible-up.sh [cluster-name] [region]
+```
+
+Down also points the AMP scraper at a scrape config that matches no targets and turns off EKS control plane logging;
+the originals are kept in the `kube-system/zipline-standby` ConfigMap and up restores them. Metrics resume about 2-3
+minutes after up.
+
+On crucible (3 x `t3a.medium` node group, `db.t4g.medium` RDS) a down took about 5-6 minutes and an up had every pod
+ready in under 3 minutes. While in standby:
+
+- A `tofu apply` that re-renders a helm release resets that release's replicas, and the root's hardcoded control plane
+  log types turn logging back on.
+- The external-secrets and cert-manager webhooks are down, so an apply that changes their resources fails. Run
+  `crucible-up.sh` first.
+
 ## Outputs
 
 The most commonly used outputs are:
