@@ -101,7 +101,7 @@ locals {
     namespace_labels      = {}
     namespace_annotations = {}
     helm_wait             = true
-    helm_timeout          = 300
+    helm_timeout          = 600 # A healthy Hub install took 4m56s on 2026-12-18; 300 s was too tight.
     atomic                = false
     cleanup_on_fail       = false
     dependency_update     = false
