@@ -139,7 +139,7 @@ shape.
 | `orchestration.install.namespace_labels` | `{}` | The namespace needs labels such as admission or ownership metadata. |
 | `orchestration.install.namespace_annotations` | `{}` | The namespace needs annotations. |
 | `orchestration.install.helm_wait` | `true` | You want to disable Helm waiting during iterative development. |
-| `orchestration.install.helm_timeout` | `300` | The release needs more or less time to become ready. |
+| `orchestration.install.helm_timeout` | `600` | The release needs more or less time to become ready. |
 | `orchestration.install.atomic` | `false` | You want Helm to roll back failed upgrades automatically. |
 | `orchestration.install.cleanup_on_fail` | `false` | You want Helm to delete newly-created resources after a failed upgrade. |
 | `orchestration.install.dependency_update` | `false` | You want Helm to update chart dependencies during install. |
