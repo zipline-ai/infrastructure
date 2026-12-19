@@ -704,7 +704,8 @@ ready in under 3 minutes. While in standby:
 To apply terraform changes to a stack in standby, run `crucible-up.sh`, then `tofu apply`, then `crucible-down.sh`.
 Running `crucible-down.sh` on a stack already in standby changes nothing, and the platform repo's `Crucible standby`
 workflow runs it nightly. Up also starts one `cost-export` run right away, since the daily schedule missed its runs
-while suspended (set `RUN_NOW` to change which ScheduledSparkApplications get one).
+while suspended (set `RUN_NOW` to change which ScheduledSparkApplications get one). After a standby longer than the schedule's 5-day lookback, run `crucible-up.sh --lookback-days N` so that run
+covers the gap; the schedule itself is unchanged.
 
 ## Outputs
 

@@ -746,7 +746,8 @@ kube-system pods without one. Standby has the same limits as on AWS: an apply th
 an apply that changes external-secrets or cert-manager resources fails until `crucible-up.sh` has run.
 
 As on AWS, apply terraform changes with `crucible-up.sh`, `tofu apply`, then `crucible-down.sh`; down is safe to repeat,
-and up starts one `cost-export` run right away. Set `BIGTABLE_INSTANCE` to run down without tofu state.
+and up starts one `cost-export` run right away. After a standby longer than the schedule's 5-day lookback, run `crucible-up.sh --lookback-days N` so that run
+covers the gap; the schedule itself is unchanged. Set `BIGTABLE_INSTANCE` to run down without tofu state.
 
 ## Outputs
 

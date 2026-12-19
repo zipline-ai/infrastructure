@@ -72,7 +72,10 @@ up() {
 
 # A daily schedule that was suspended has missed its runs, so start one now.
 # The run is owned by its schedule, so deleting the schedule deletes it too.
+# RUN_NOW_LOOKBACK_DAYS overrides --lookback-days for that one run only, to
+# cover a standby longer than the schedule's own lookback.
 RUN_NOW="${RUN_NOW:-cost-export}"
+RUN_NOW_LOOKBACK_DAYS="${RUN_NOW_LOOKBACK_DAYS:-}"
 run_now() {
   local name ns uid stamp
   for name in $RUN_NOW; do
@@ -82,7 +85,11 @@ run_now() {
         kubectl -n "$ns" delete sparkapplication -l "zipline.ai/standby-run=$name" --ignore-not-found >/dev/null
         stamp=$(date -u +%Y%m%d%H%M%S)
         kubectl -n "$ns" get scheduledsparkapplication "$name" -o json |
-          jq --arg run "$name-up-$stamp" --arg name "$name" --arg uid "$uid" '{
+          jq --arg run "$name-up-$stamp" --arg name "$name" --arg uid "$uid" --arg days "$RUN_NOW_LOOKBACK_DAYS" '
+          def lookback: if $days == "" then . else
+            (index("--lookback-days")) as $i
+            | if $i == null then . + ["--lookback-days", $days] else .[$i + 1] = $days end end;
+          {
             apiVersion: "sparkoperator.k8s.io/v1beta2",
             kind: "SparkApplication",
             metadata: {
@@ -90,7 +97,7 @@ run_now() {
               labels: {"zipline.ai/standby-run": $name},
               ownerReferences: [{apiVersion: .apiVersion, kind: .kind, name: $name, uid: $uid}]
             },
-            spec: .spec.template
+            spec: (.spec.template | .arguments = ((.arguments // []) | lookback))
           }' | kubectl -n "$ns" create -f - >/dev/null
         echo "started sparkapplication $ns/$name-up-$stamp"
       done
