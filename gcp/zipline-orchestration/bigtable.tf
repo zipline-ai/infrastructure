@@ -57,7 +57,7 @@ locals {
     GROUPBY_STREAMING              = { max_age_hours = 120, max_versions = 10000 }
     GROUPBY_PUSH                   = { max_age_hours = 120, max_versions = 10000 }
     TILE_SUMMARIES                 = { max_age_hours = 120, max_versions = 10000 }
-    CHRONON_METADATA               = { max_age_hours = 120, max_versions = 10000 }
+    CHRONON_METADATA               = { max_age_hours = null, max_versions = 10000 } # Hub confs + gate keys: never expire
     DATA_QUALITY_METRICS_BATCH     = { max_age_hours = 120, max_versions = 10000 }
     DATA_QUALITY_METRICS_STREAMING = { max_age_hours = 120, max_versions = 10000 }
   }
@@ -81,9 +81,13 @@ resource "google_bigtable_gc_policy" "kv" {
   table         = google_bigtable_table.kv[each.key].name
   column_family = "cf"
 
-  mode = "UNION"
-  max_age {
-    duration = "${each.value.max_age_hours}h"
+  # A single rule takes no mode.
+  mode = each.value.max_age_hours == null ? null : "UNION"
+  dynamic "max_age" {
+    for_each = each.value.max_age_hours == null ? [] : [each.value.max_age_hours]
+    content {
+      duration = "${max_age.value}h"
+    }
   }
   max_version {
     number = each.value.max_versions
