@@ -48,7 +48,8 @@ kubectl delete pods -A -l acme.cert-manager.io/http01-solver=true --wait=false >
 # Delete only the instance with gcloud. `tofu destroy -target` would also destroy
 # everything that references it, including the hub helm release. tofu state
 # still lists the instance; crucible-up.sh recreates it from there.
-instance=$(cd "$HERE" && "$TOFU" output -raw bigtable_instance)
+# BIGTABLE_INSTANCE lets callers without tofu state (e.g. CI) skip tofu.
+instance="${BIGTABLE_INSTANCE:-$(cd "$HERE" && "$TOFU" output -raw bigtable_instance)}"
 if gcloud bigtable instances describe "$instance" --project "$PROJECT" >/dev/null 2>&1; then
   gcloud bigtable instances delete "$instance" --project "$PROJECT" --quiet
   echo "deleted Bigtable instance $instance"

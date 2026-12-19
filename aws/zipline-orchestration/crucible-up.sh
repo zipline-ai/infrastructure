@@ -2,8 +2,15 @@
 # Bring an AWS Zipline stack out of standby (see crucible-down.sh) and wait
 # until the hub rollout is ready (its readiness probe is /ping).
 #
-# Usage: crucible-up.sh [cluster-name] [region]
+# Usage: crucible-up.sh [--lookback-days N] [cluster-name] [region]
+#   --lookback-days N  the cost-export run started on up covers the last N days
+#                      instead of the schedule's own lookback (e.g. after a long standby).
 set -euo pipefail
+
+if [[ "${1:-}" == "--lookback-days" ]]; then
+  export RUN_NOW_LOOKBACK_DAYS="${2:?--lookback-days needs a number}"
+  shift 2
+fi
 
 CLUSTER="${1:-crucible-eks}"
 REGION="${2:-us-west-2}"

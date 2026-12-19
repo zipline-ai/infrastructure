@@ -4,8 +4,15 @@
 # rollout is ready (its readiness probe is /ping).
 #
 # Run from this directory after pull_crucible_config.sh gcp and tofu init.
-# Usage: crucible-up.sh [cluster-name] [region] [project]
+# Usage: crucible-up.sh [--lookback-days N] [cluster-name] [region] [project]
+#   --lookback-days N  the cost-export run started on up covers the last N days
+#                      instead of the schedule's own lookback (e.g. after a long standby).
 set -euo pipefail
+
+if [[ "${1:-}" == "--lookback-days" ]]; then
+  export RUN_NOW_LOOKBACK_DAYS="${2:?--lookback-days needs a number}"
+  shift 2
+fi
 
 CLUSTER="${1:-crucible-gke}"
 REGION="${2:-us-central1}"
