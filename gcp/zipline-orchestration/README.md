@@ -721,7 +721,14 @@ the DNS record. Verify TLS issuance and application readiness before submitting 
 [standby-workloads.sh](../../standby-workloads.sh)) and deletes the Bigtable instance, which cannot go below one node.
 The cluster autoscaler then drains the node pools. The GKE control plane, Cloud SQL and GCS keep running.
 `crucible-up.sh` recreates Bigtable and its tables with a targeted `tofu apply`, restores the workloads, and waits for
-the hub. Online KV data in Bigtable does not survive a cycle; upload jobs write it again.
+the hub.
+
+Bigtable data survives a cycle. Before deleting the instance, `crucible-down.sh` backs up every table and copies the
+backups to `zipline-canary-instance` (a backup is deleted with its cluster). In a measured run this took 135s.
+`crucible-up.sh` restores each table from its copy in the background, so the hub does not wait for it; restores took
+about 50s. Copies expire after 29 days, because Bigtable caps a copy at 720h past its source backup's start. After that,
+`crucible-up.sh` starts with empty tables and upload jobs write batch data again. Override the copy location with
+`BACKUP_INSTANCE` and `BACKUP_CLUSTER`, and the backup name prefix with `BACKUP_PREFIX`.
 
 Run both from this directory after `pull_crucible_config.sh gcp` and `tofu init`. GKE runs kube-dns, Calico typha and its
 other system pods on your nodes, and typha needs one node per replica (it uses a host port), so the autoscaler cannot
