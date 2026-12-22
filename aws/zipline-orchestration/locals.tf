@@ -29,7 +29,7 @@ locals {
     glue_schema_registry_name            = ""
     msk_cluster_arn                      = ""
     databricks_client_id                 = ""
-    databricks_client_secret_arn          = ""
+    databricks_client_secret_arn         = ""
     databricks_credential_arn            = ""
     amp_workspace_arn                    = ""
     encryption_kms_key_arn               = ""
@@ -54,7 +54,11 @@ locals {
     # 0) and the names are immediately free for the next apply.
     secret_force_delete = false
     karpenter           = {}
+    # "json" makes the hub's Spark and Flink jobs and the fetcher log one JSON object per line, stack
+    # trace included, for log agents that route line by line. "text" keeps the plain layout.
+    log_format = "text"
   }, var.aws)
+  log_format_env = lower(trimspace(local.cloud_args.log_format)) == "json" ? [{ name = "CHRONON_LOG_FORMAT", value = "json" }] : []
 
   # Bucket names are global, so the default derives from customer_name.
   cloud_args = merge(local.cloud_args_input, {
@@ -344,9 +348,9 @@ locals {
   module_orchestration = merge(var.orchestration, {
     # On by default here (not in the module) because this root always supplies
     # the StarRocks storage config that Data Explorer needs.
-    data_explorer        = { enabled = try(var.orchestration.data_explorer.enabled, true) }
+    data_explorer = { enabled = try(var.orchestration.data_explorer.enabled, true) }
     # On by default: dynamic profiles and online fetches are served by the fetcher.
-    deployment = merge(local.deployment, { deploy_fetcher = local.deploy_fetcher })
+    deployment           = merge(local.deployment, { deploy_fetcher = local.deploy_fetcher })
     extra_secret_objects = []
     secrets = merge(try(var.orchestration.secrets, {}), {
       extra_secret_objects = []
@@ -467,7 +471,7 @@ locals {
     fetcher_env = concat(local.fetcher_ooc == null ? [] : [{
       name  = "FETCHER_OOC_TOPIC_INFO"
       value = local.fetcher_ooc_topic_info
-    }], [
+      }], [
       { name = "PROVIDER", value = "AWS" },
       { name = "KV_TABLE_PREFIX", value = local.cloud_args.kv_table_prefix },
       { name = "KV_ENABLE_TTL", value = tostring(local.cloud_args.kv_enable_ttl) },
@@ -477,7 +481,7 @@ locals {
       ], local.redis.enabled ? [
       { name = "REDIS_CLUSTER_NODES", value = local.redis_cluster_nodes },
       { name = "REDIS_USE_SSL", value = tostring(local.redis.use_ssl) },
-      ] : [], local.redis_iam_env, local.redis_password_enabled ? [{
+      ] : [], local.redis_iam_env, local.log_format_env, local.redis_password_enabled ? [{
         name      = "REDIS_PASSWORD"
         valueFrom = { secretKeyRef = { name = "redis-credentials", key = "REDIS_PASSWORD" } }
       }] : [], [
@@ -494,6 +498,8 @@ locals {
       local.redis.enabled ? [] : (local.cloud_args.kv_batch_table_gc_age_days == "" ? [] : [{ name = "KV_BATCH_TABLE_GC_AGE_DAYS", value = local.cloud_args.kv_batch_table_gc_age_days }]),
       local.redis_password_enabled ? [{ name = "REDIS_PASSWORD", valueFrom = { secretKeyRef = { name = "redis-credentials", key = "REDIS_PASSWORD" } } }] : [],
       local.redis_iam_env,
+      # The hub passes it on to the Spark and Flink jobs it submits.
+      local.log_format_env,
       length(local.spark_admin_conf) == 0 ? [] : [{ name = "CRUCIBLE_SPARK_ADMIN_CONF", value = jsonencode(local.spark_admin_conf) }],
       length(local.flink_admin_conf) == 0 ? [] : [{ name = "CRUCIBLE_FLINK_ADMIN_CONF", value = jsonencode(local.flink_admin_conf) }],
       # Cluster name drives the AWS-console deployment URL emitted by
