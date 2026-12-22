@@ -166,6 +166,26 @@ The example enables Fetcher with DynamoDB in the configured AWS region. Set
 If you deploy without an online store, set `deployment.deploy_fetcher = false`
 inside `orchestration`.
 
+## JSON logs
+
+`CHRONON_LOG_FORMAT=json` makes Zipline log one JSON object per line, with the stack trace inside the same line. Use it when a log agent routes or filters pod logs line by line. Set it on the Hub, which passes it on to the Spark and Flink jobs it submits, and on the Fetcher:
+
+```hcl
+hub_env = [
+  # ...
+  { name = "CHRONON_LOG_FORMAT", value = "json" },
+]
+
+fetcher_env = [
+  # ...
+  { name = "CHRONON_LOG_FORMAT", value = "json" },
+]
+```
+
+Each line has `@timestamp`, `level`, `severity`, `logger_name`, `thread_name`, `message` and, for errors, `stack_trace`. Lines that can print entity keys, feature values or raw events use `logger_name` `ai.chronon.user_data`. By default they only appear with a job's debug flag on, so a pipeline that must keep user data out can drop that logger. The Zipline UI reads both formats.
+
+The Flink UI's log tab keeps showing plain text. Leaving the variable unset keeps plain-text logs everywhere.
+
 ## Deploy
 
 From this directory, copy the example and replace the sample values:

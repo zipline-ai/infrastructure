@@ -33,6 +33,11 @@ variable "aws" {
   }
 
   validation {
+    condition     = contains(["text", "json"], lower(trimspace(tostring(try(var.aws.log_format, "text")))))
+    error_message = "aws.log_format must be \"text\" or \"json\"."
+  }
+
+  validation {
     condition     = !contains(keys(var.aws), "auth_secret_values")
     error_message = "aws.auth_secret_values is no longer supported. Store authentication values in AWS Secrets Manager and set aws.auth_secret_arn or orchestration.auth.secrets_arn."
   }
