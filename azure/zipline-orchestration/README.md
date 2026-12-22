@@ -76,7 +76,7 @@ Run these from `azure/zipline-orchestration`, like the commands above:
 ```shell
 # Creates <env>-zipline-state-rg, storage account zipline<env>az, and container
 # zipline-<env>-artifacts, then writes backend.hcl into this directory.
-../../bootstrap_azure_state.sh canary
+../../bootstrap_azure_state.sh <env>
 ```
 
 Then write the environment's tfvars with the values the script prints
@@ -95,14 +95,19 @@ offer `Standard_E4s_v5`; use a v6 size such as `Standard_E4s_v6`.
 If Key Vault writes return 403 right after you join the admin group, your CLI
 token predates the membership. Run `az login` again, or wait for it to refresh.
 
-The Azure canary (`canary-azure.zipline.ai`) uses this layout. Its config lives in
-`ziplinecanaryaz/zipline-canary-artifacts/config/zipline-orchestration`:
+crucible-azure keeps its Terraform state and config in
+`ziplinecanaryaz/zipline-canary-artifacts`, which `bootstrap_azure_state.sh canary`
+created. Manage crucible-azure's config with:
 
 ```shell
-../../pull_canary_config.sh azure   # replaces all local config in this directory, including canary tfvars; push edits first
-../../diff_canary_config.sh azure
-../../push_canary_config.sh azure
+../../pull_crucible_config.sh azure   # replaces all local config in this directory, including other tfvars; push edits first
+../../diff_crucible_config.sh azure
+../../push_crucible_config.sh azure
 ```
+
+Use a new name for a new environment. Rerunning `bootstrap_azure_state.sh canary`
+replaces the local `backend.hcl` with one that points at
+`terraform/zipline-orchestration.tfstate`, not at crucible-azure's state.
 
 ## Required Inputs
 

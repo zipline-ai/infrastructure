@@ -5,9 +5,9 @@ set -euo pipefail
 # a resource group, an ADLS Gen2 storage account, and the artifact container. The
 # artifact container also holds the Terraform state and the environment config, so
 # it lives outside the environment's own resource group and survives `tofu destroy`.
-# Safe to rerun. Writes azure/zipline-orchestration/backend.hcl (git-ignored).
+# Safe to rerun. Overwrites azure/zipline-orchestration/backend.hcl (git-ignored).
 #
-# Usage: bootstrap_azure_state.sh <env>      e.g. bootstrap_azure_state.sh canary
+# Usage: bootstrap_azure_state.sh <env>
 #
 # Override names with AZURE_LOCATION, AZURE_STATE_RESOURCE_GROUP,
 # AZURE_STATE_STORAGE_ACCOUNT, and AZURE_STATE_CONTAINER.
