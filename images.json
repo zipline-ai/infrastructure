@@ -19,7 +19,7 @@
       },
       "flink": {
         "source": "docker.io/ziplineai/flink",
-        "tag": "1.20.3-spark4",
+        "tag": "{release}-spark4",
         "used_by": "Flink jobs"
       },
       "spark-operator": {
