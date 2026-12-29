@@ -201,7 +201,7 @@
         "version": "1.0.0"
       },
       "flink-kubernetes-operator": {
-        "url": "https://archive.apache.org/dist/flink/flink-kubernetes-operator-{version}/flink-kubernetes-operator-{version}-helm.tgz",
+        "path": "charts/flink-kubernetes-operator",
         "version": "1.14.0"
       },
       "kube-starrocks": {
@@ -276,7 +276,7 @@
     },
     "charts": {
       "karpenter": {
-        "url": "oci://public.ecr.aws/karpenter/karpenter",
+        "path": "charts/karpenter",
         "version": "1.13.0",
         "only_if": "our Terraform builds the cluster"
       },

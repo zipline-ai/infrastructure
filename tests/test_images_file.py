@@ -103,9 +103,13 @@ class ImagesFileTest(unittest.TestCase):
                     self.assertNotRegex(block, r'\n\s+(repository|version)\s+=\s+"')
                     self.assertNotRegex(block, r'\n\s+chart\s+=\s+"(?!\$\{path\.module\}/charts/)')
 
-    def test_local_chart_version_matches(self):
-        chart = yaml.safe_load((CHART / "Chart.yaml").read_text())
-        self.assertEqual(chart["version"], IMAGES["charts"]["zipline-orchestration"]["version"])
+    def test_local_charts_match(self):
+        for name, entry in IMAGES["charts"].items():
+            if "path" not in entry:
+                continue
+            with self.subTest(chart=name):
+                chart = yaml.safe_load((ROOT / entry["path"] / "Chart.yaml").read_text())
+                self.assertEqual((chart["name"], chart["version"]), (name, entry["version"]))
 
     def test_sections_do_not_repeat_names(self):
         for cloud in CLOUDS:

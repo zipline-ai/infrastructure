@@ -24,8 +24,8 @@ variables {
 run "public_sources_by_default" {
   command = plan
   assert {
-    condition     = helm_release.karpenter[0].repository == "oci://public.ecr.aws/karpenter" && helm_release.karpenter[0].chart == "karpenter" && helm_release.karpenter[0].version == "1.13.0"
-    error_message = "Without a registry Karpenter must come from its images.json OCI source."
+    condition     = helm_release.karpenter[0].repository == null && endswith(helm_release.karpenter[0].chart, "/charts/karpenter") && fileexists("${helm_release.karpenter[0].chart}/Chart.yaml") && helm_release.karpenter[0].version == "1.13.0"
+    error_message = "Without a registry Karpenter must come from this repository's charts/karpenter."
   }
   assert {
     condition     = helm_release.aws_load_balancer_controller.chart == "https://aws.github.io/eks-charts/aws-load-balancer-controller-1.7.1.tgz" && helm_release.aws_load_balancer_controller.values == null

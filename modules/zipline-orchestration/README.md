@@ -273,6 +273,18 @@ To change a chart version, edit it in `images.json`. The
 `orchestration.values.starrocks.chartVersion` and `aws.karpenter.version`
 inputs were removed and now fail the plan.
 
+The Flink operator and Karpenter charts are unmodified copies in
+[`charts/`](../../charts), so installs don't depend on their download servers,
+which sometimes refuse requests. To upgrade one, change its version in
+`images.json`, delete its folder, and pull the new version from the repository
+root:
+
+```bash
+helm pull flink-kubernetes-operator --version <version> --untar --untardir charts \
+  --repo https://archive.apache.org/dist/flink/flink-kubernetes-operator-<version>/
+helm pull oci://public.ecr.aws/karpenter/karpenter --version <version> --untar --untardir charts
+```
+
 ## Override workload images
 
 Use the same `orchestration` input in your AWS, Azure, or GKE `.tfvars` file.

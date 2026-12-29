@@ -14,6 +14,10 @@ run "public_sources_by_default" {
     error_message = "Without a registry charts must come from their images.json URLs."
   }
   assert {
+    condition     = helm_release.flink_operator[0].repository == null && endswith(helm_release.flink_operator[0].chart, "/charts/flink-kubernetes-operator") && fileexists("${helm_release.flink_operator[0].chart}/Chart.yaml")
+    error_message = "Without a registry the Flink operator must come from this repository's charts/flink-kubernetes-operator."
+  }
+  assert {
     condition     = helm_release.flink_operator[0].version == "1.14.0" && length(helm_release.flink_operator[0].values) == 1
     error_message = "Without a registry no image values may be added."
   }

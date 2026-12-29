@@ -793,6 +793,7 @@ locals {
   chart_sources = {
     for name, chart in local.aws_charts : name => (
       local.registry != "" ? { repository = "oci://${local.registry}/charts", chart = name } :
+      can(chart.path) ? { repository = null, chart = "${path.module}/../../${chart.path}" } :
       startswith(chart.url, "oci://") ? { repository = regex("^(.*)/[^/]+$", chart.url)[0], chart = regex("[^/]+$", chart.url) } :
       { repository = null, chart = replace(chart.url, "{version}", chart.version) }
     )
